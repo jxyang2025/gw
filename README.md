@@ -1,8 +1,6 @@
-## 小恐龙公文排版助手 for Word/WPS
+## 公文排版助手 for Word/WPS
 
-官网地址:  [https://xkonglong.com](https://xkonglong.com)
 
-![小恐龙公文排版助手](https://gw.xkonglong.com/img/xklbanner.jpg)
 
 根据《党政机关公文格式国家标准》(GB/T 9704—2012)的格式要求，快速设置页面版式、快速设置常用文字格式、插入常用符号、版头、版记、公文页码、红线等。
 
