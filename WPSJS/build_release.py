@@ -1,42 +1,90 @@
 # -*- coding: utf-8 -*-
-"""构建 WPSJS 加载项发行包：解压后把加载项目录拷进 WPS 即可用。"""
+"""构建 WPSJS 加载项发行包：解压后拷目录 + 在 publish.xml 注册即可用。
+
+要点（依据 WPS 官方加载项开发说明 + 本机实测）：
+1. 加载项目录在【用户数据目录】%APPDATA%\\kingsoft\\wps\\jsaddons，不是 WPS 程序安装目录。
+2. WPS 靠 publish.xml 清单发现加载项 —— 光拷目录不注册不会加载。
+3. 加载项目录内【不要自带 index.html】—— WPS 启动会自动生成它来引入 main.js。
+4. publish.xml 的 name/version/type 必须与目录名 名称_版本 一致，type=wps 表示文字组件。
+"""
 import os, zipfile
 
 ROOT = r"C:/Users/admin/WorkBuddy/2026-12-15-10-15-28"
 SRC  = os.path.join(ROOT, "gw", "WPSJS")
 OUT  = os.path.join(ROOT, "公文排版助手_WPSJS版_v1.0.zip")
 
-# 发行包内部目录名（离线安装约定：名称_版本号）
-ADDON_DIR = "gw_gongwen_1.0.0"
+ADDON_DIR = "gw_gongwen_1.0.0"   # 离线安装目录名约定：名称_版本号
+ADDON_NAME = "gw_gongwen"
+ADDON_VER  = "1.0.0"
 TOP = "公文排版助手_WPSJS版_v1.0"
+
+# publish.xml 中需要追加的一行（不能整体替换，用户可能已装思享等其它加载项）
+PUBLISH_LINE = '    <jsplugin name="{n}" enable="enable_dev" url="file://" type="wps" version="{v}"/>'.format(n=ADDON_NAME, v=ADDON_VER)
+
+PUBLISH_MD = """# 注册片段 —— 复制这一行到 publish.xml
+
+在下面这个文件的 `<jsplugins>` 和 `</jsplugins>` 之间**追加一行**（不要删掉已有的思享排版助手）：
+
+```
+{appdata}\\kingsoft\\wps\\jsaddons\\publish.xml
+```
+
+要追加的行（name/version 必须与加载项文件夹名 `{addon}` 完全一致）：
+
+```xml
+{line}
+```
+
+修改后完整的 publish.xml 应类似（保留了原来的思享）：
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<jsplugins>
+    <jspluginonline name="思享排版助手" url="https://www.sxpaiban.cn/wps/" enable="enable_dev" type="wps" install="https://sxpaiban.cn"/>
+    {line}
+</jsplugins>
+```
+
+> 注意：用 **UTF-8 编码**保存；如果 WPS 正开着，先退出再改，避免被 WPS 启动时改写覆盖。
+""".format(appdata=r"%APPDATA%", addon=ADDON_DIR, line=PUBLISH_LINE)
 
 INSTALL_MD = """# 公文排版助手 · WPSJS 版 —— 安装说明（先看我）
 
-> 不用装小恐龙、不用装 Node、不用敲命令。3 步装好，重启 WPS 即用。
+> 不用装小恐龙、不用装 Node、不用敲命令。4 步装好，重启 WPS 即用。
 
-## 一、这是给谁用的
+## ⚠️ 先分清两个目录（最容易搞错）
 
-给**不会折腾电脑的同事**用的绿色加载项。解压后只有一个动作：复制文件夹。
+- ❌ **不是** WPS 的安装目录：
+  `C:\\Users\\你\\AppData\\Local\\kingsoft\\WPS Office\\12.1.0.xxxx\\`
+  （里面的 office6 / utility / wtoolex 是程序文件，加载项**不放这里**）
+- ✅ **是** 用户数据目录：
+  `C:\\Users\\你\\AppData\\Roaming\\kingsoft\\wps\\jsaddons\\`
 
-## 二、安装（3 步）
+最快打开方式：按 `Win + R`，粘贴 `%APPDATA%\\kingsoft\\wps\\jsaddons` 回车。
+
+## 一、安装（4 步）
 
 1. 解压本压缩包，得到文件夹 **`{top}`**。
-2. 打开目录 `{top}/jsaddons/`，里面有个文件夹 **`{addon}`**。
-3. 把 **`{addon}`** 整个复制到下面这个位置：
+2. 打开 `%APPDATA%\\kingsoft\\wps\\jsaddons`（按上面方法打开）；把 `{top}/jsaddons/` 里的文件夹
+   **`{addon}`** 整个复制进来。最终层级应是：
+   `jsaddons\\{addon}\\ribbon.xml`、`jsaddons\\{addon}\\main.js` ……
 
+   > 加载项目录里**不需要 index.html**，WPS 启动时会自己生成，别手动建。
+
+3. 在 `jsaddons` 目录找到 `publish.xml`（没有就用记事本新建一个），用记事本打开，
+   在 `<jsplugins>` 与 `</jsplugins>` 之间**追加一行**（保留已有的思享排版助手，别删）：
+
+   ```xml
+   {line}
    ```
-   %APPDATA%\\kingsoft\\wps\\jsaddons\\
-   ```
 
-   怎么打开这个位置：按 `Win + R`，粘贴上面那行（含 `%APPDATA%`），回车。
-   复制后完整路径应类似：
-   `C:\\Users\\你的用户名\\AppData\\Roaming\\kingsoft\\wps\\jsaddons\\{addon}`
+   详见包内《③注册片段_publish.xml.txt》。用 **UTF-8** 编码保存。
 
-4. **重启 WPS 文字**（必须完全退出再打开）。
+4. **完全退出并重启 WPS 文字**（任务栏右下角退出进程再开，必须彻底重启）。
 
-## 三、怎么用
+## 二、怎么用
 
-打开任意 Word/WPS 文档，功能区会多出一个「**公文排版**」选项卡，4 个按钮：
+打开任意 Word/WPS 文档，功能区会出现「**公文排版**」选项卡，4 个按钮：
 
 | 按钮 | 作用 |
 |---|---|
@@ -47,26 +95,30 @@ INSTALL_MD = """# 公文排版助手 · WPSJS 版 —— 安装说明（先看�
 
 首次使用建议先拿一篇不重要的公文试一遍。
 
-## 四、常见问题
+## 三、常见问题
 
-- **没看到「公文排版」选项卡？** 确认文件夹放对了位置、层级是 `jsaddons\\{addon}\\index.html`，然后彻底重启 WPS（任务栏右下角退出进程再开）。
-- **字体不对？** 方正小标宋、仿宋_GB2312、楷体_GB2312 不是系统自带字体，电脑没装会自动回退成宋体。要效果一致请先装这三个字体。
-- **点了没反应 / 报错？** WPS 里按 `Alt + F12` 打开 JS 控制台可看日志。
-- **想改字号、页边距、识别规则？** 见包内《使用说明.md》第四节，改 `js/config.js` 里的参数，重开 WPS 生效。
+- **没看到「公文排版」选项卡？** 按顺序查：
+  ①目录放对没（`jsaddons\\{addon}\\`，不是 WPS 安装目录）；
+  ②`publish.xml` 里加那行没、是不是 UTF-8；
+  ③`publish.xml` 的 name/version 和文件夹名 `{addon}` 完全一致；
+  ④WPS 是**彻底退出后重启**的。
+- **字体不对？** 方正小标宋、仿宋_GB2312、楷体_GB2312 非系统自带，没装会回退成宋体。
+- **点了没反应 / 报错？** WPS 里按 `Alt + F12` 打开 JS 控制台看日志。
+- **想改字号、页边距、识别规则？** 见《②功能与改参数_使用说明.md》第四节，改 `js/config.js`，重开 WPS 生效。
 
-## 五、卸载
+## 四、卸载
 
-删掉 `jsaddons\\{addon}` 文件夹，重启 WPS 即可。
-""".format(top=TOP, addon=ADDON_DIR)
+删掉 `publish.xml` 里加的那一行，再删掉 `jsaddons\\{addon}` 文件夹，重启 WPS。
+""".format(top=TOP, addon=ADDON_DIR, line=PUBLISH_LINE)
 
 files = []
-# 1) 安装说明 + 使用说明
 files.append((INSTALL_MD.encode("utf-8"), os.path.join(TOP, "①先看我_安装说明.md")))
 with open(os.path.join(SRC, "使用说明.md"), "rb") as f:
     files.append((f.read(), os.path.join(TOP, "②功能与改参数_使用说明.md")))
+files.append((PUBLISH_MD.encode("utf-8"), os.path.join(TOP, "③注册片段_publish.xml.txt")))
 
-# 2) 加载项目录（保持相对结构）
-for name in ["index.html", "main.js", "ribbon.xml", "package.json"]:
+# 加载项目录：不再打包 index.html（WPS 自动生成），只放 main.js/ribbon.xml/package.json + js/ + images/
+for name in ["main.js", "ribbon.xml", "package.json"]:
     with open(os.path.join(SRC, name), "rb") as f:
         files.append((f.read(), os.path.join(TOP, "jsaddons", ADDON_DIR, name)))
 for sub in ["js", "images"]:

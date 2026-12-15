@@ -40,7 +40,7 @@ VBA 脚本可以实现自动排版等复杂的且个性化的操作.
 - 4 个按钮：一键排版 / 选中快排 / 格式校验 / 恢复黑色
 - 国标参数与识别规则与 VBA 版一致，集中在 `WPSJS/js/config.js` 可调
 - 全程 try/catch/finally，从设计上杜绝"全文变蓝"事故
-- 结构：`ribbon.xml` + `index.html` + `main.js` + `js/`（util/config/format/ribbon），用 `wpsjs debug` 调试、`wpsjs build` 打包
+- 结构：`ribbon.xml` + `main.js` + `js/`（util/config/format/ribbon）+ `images/`；**不带 index.html**——WPS 启动时会按官方规范自动生成它来引入 main.js
 
 详见 [WPSJS 使用说明](WPSJS/使用说明.md)。
 
@@ -48,10 +48,16 @@ VBA 脚本可以实现自动排版等复杂的且个性化的操作.
 
 **[releases/公文排版助手_WPSJS版_v1.0.zip](releases/公文排版助手_WPSJS版_v1.0.zip)** —— 解压即用，同事不用装 Node、不用敲命令：
 
-1. 解压，进 `jsaddons/` 把 `gw_gongwen_1.0.0` 文件夹整个拷到 `%APPDATA%\kingsoft\wps\jsaddons\`
-2. 重启 WPS 文字，功能区出现「公文排版」选项卡
+1. 解压，把 `jsaddons/gw_gongwen_1.0.0` 文件夹整个拷到 **`%APPDATA%\kingsoft\wps\jsaddons\`**
+   （即 `C:\Users\你\AppData\Roaming\kingsoft\wps\jsaddons\`；**不是** WPS 安装目录 `AppData\Local\kingsoft\WPS Office\...`）
+2. 在 `jsaddons\publish.xml` 的 `<jsplugins>` 内追加一行注册（包内 `③注册片段_publish.xml.txt` 有现成片段，**别删已有的思享排版助手**）：
+   ```xml
+   <jsplugin name="gw_gongwen" enable="enable_dev" url="file://" type="wps" version="1.0.0"/>
+   ```
+   UTF-8 保存。WPS 靠这个清单发现加载项，光拷目录不注册不会显示。
+3. 完全退出并重启 WPS 文字，功能区出现「公文排版」选项卡
 
-包内 `①先看我_安装说明.md` 有图文步骤。想二次打包运行 `python WPSJS/build_release.py`（产物在仓库根目录）。
+包内 `①先看我_安装说明.md` 有完整步骤与排错。想二次打包运行 `python WPSJS/build_release.py`（产物在仓库根目录）。
 
 > 发行包由 `WPSJS/build_release.py` 生成，源码改动后重跑该脚本即可刷新。
 
