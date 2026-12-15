@@ -30,6 +30,16 @@ var wdColorOrange           = 49407;
 var msoTrue  = -1;
 var msoFalse = 0;
 
+// —— 页眉页脚 / 域 ——
+var wdHeaderFooterPrimary  = 1;
+var wdHeaderFooterFirstPage = 2;
+var wdHeaderFooterEvenPages = 3;
+var wdFieldPage            = 33;
+var wdCollapseEnd          = 0;
+var wdCollapseStart        = 1;
+var wdAlignPageNumberLeft  = 0;
+var wdAlignPageNumberRight = 1;
+
 // —— 取得 Application / ActiveDocument ——
 // WPS 客户端 JSAPI 的标准全局对象是 Application，优先用它。
 // wps.WpsApplication() 是另一套封装，部分版本返回的对象取不到 ActiveDocument，降为兜底。

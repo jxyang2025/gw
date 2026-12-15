@@ -38,6 +38,19 @@ function GW_HasSeqPrefix(s) {
   return false;
 }
 
+// —— 是否主送机关（抬头）：如"街道各办（所、中队、中心）、各社区：" ——
+// 规则：以冒号结尾、短、无句号/分号、不是"……如下："这类正文引导句、不是附件说明、不带标题序号。
+function GW_IsAddresseeText(s) {
+  var r = GW_RULES;
+  if (!s || s.length > (r.addresseeMaxLen || 60)) return false;
+  if (!/[：:]$/.test(s)) return false;
+  if (/[。；;！？!?]/.test(s)) return false;
+  if (/(如下|以下|通知如下|通报如下|报告如下|请示如下|函告如下)[：:]$/.test(s)) return false;
+  if (s.slice(0, r.attachKey.length) === r.attachKey) return false;
+  if (GW_HasSeqPrefix(s)) return false;
+  return true;
+}
+
 // —— 判定段落角色（isFirst：是否为文档首个非空段）——
 function GW_GetRole(para, isFirst) {
   var s = GW_CleanText(para.Range.Text).trim();
@@ -103,12 +116,22 @@ function GW_GetRole(para, isFirst) {
 function GW_ComputeRoles(paras, allowFirstTitle) {
   var roles = [];
   var firstSeen = false;
+  var bodyStarted = false;   // 正文开始后不再识别抬头
   for (var i = 1; i <= paras.Count; i++) {
     var role;
     try {
       role = GW_GetRole(paras.Item(i), allowFirstTitle && !firstSeen);
     } catch (e) { role = ROLE.BODY; }
-    if (role !== ROLE.EMPTY) firstSeen = true;
+    if (role !== ROLE.EMPTY) {
+      // 主送机关（抬头）位于标题之后、正文之前：以冒号结尾的短段
+      if (role === ROLE.BODY && !bodyStarted) {
+        var txt = '';
+        try { txt = GW_CleanText(paras.Item(i).Range.Text).trim(); } catch (e1) { /* 忽略 */ }
+        if (GW_IsAddresseeText(txt)) role = ROLE.ADDRESSEE;
+      }
+      if (role === ROLE.BODY) bodyStarted = true;
+      firstSeen = true;
+    }
     roles.push(role);
   }
   // 落款署名：日期段之前的最近非空段（短、无句末/逗号标点、非序号标题）
@@ -231,6 +254,16 @@ function GW_ApplyRole(para, role, prevRole) {
       pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
       pf.FirstLineIndent = 0;
       break;
+    case ROLE.ADDRESSEE:
+      // 主送机关（抬头）：顶格、楷体_GB2312 三号、固定 28 磅、无缩进
+      GW_SetFont(range, c.fontAddressee, c.sizeBody, false, null);
+      pf.Alignment = wdAlignParagraphLeft;
+      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      pf.FirstLineIndent = 0;
+      try { pf.CharacterUnitFirstLineIndent = 0; } catch (e7) { /* 忽略 */ }
+      try { pf.LeftIndent = 0; } catch (e8) { /* 忽略 */ }
+      try { pf.HangingPunctuation = false; } catch (e9) { /* 忽略 */ }
+      break;
     case ROLE.ATTACH:
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphLeft;
@@ -262,9 +295,10 @@ function GW_ApplyRole(para, role, prevRole) {
       catch (e) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
   }
-  // 落款与正文之间空一行（用段前距实现；前一段已是空段则不重复空）
+  // 落款/抬头与上下文之间空一行（用段前距实现；前一段已是空段则不重复空）
   try {
-    pf.SpaceBefore = (role === ROLE.SIGN_NAME && prevRole && prevRole !== ROLE.EMPTY) ? c.lineBody : 0;
+    var needGap = (role === ROLE.SIGN_NAME || role === ROLE.ADDRESSEE) && prevRole && prevRole !== ROLE.EMPTY;
+    pf.SpaceBefore = needGap ? c.lineBody : 0;
     pf.SpaceAfter = 0;
   } catch (e2) { /* 忽略 */ }
 }
@@ -284,6 +318,90 @@ function GW_SetupPage(doc) {
 }
 
 // ============================================================
+// 国标页码（GB/T 9704-2012 7.5）
+//   4号半角宋体阿拉伯数字，数字左右各放一条一字线（— 1 —）；
+//   一字线上距版心下边缘 7mm（实测页脚距边界 2.46cm）；
+//   单页码居右空一字、双页码居左空一字（启用奇偶页不同）。
+// ============================================================
+
+// —— 给一个页脚写入 "— {PAGE} —" 并套用对齐/缩进/字体 ——
+function GW_BuildFooter(ft, isOdd, cfg) {
+  var fontName = cfg.font || '宋体';
+  var size = cfg.size || 14;
+  var dash = cfg.dash || '—';
+  var pre = dash + ' ';
+  var post = ' ' + dash;
+  var r = ft.Range;
+  r.Text = pre + '0' + post;
+  // 用 PAGE 域替换占位 0
+  try {
+    var fr = ft.Range;
+    var base = fr.Start;
+    fr.Start = base + pre.length;
+    fr.End = base + pre.length + 1;
+    // Text 传空串：WPS 会自动生成 " PAGE "（传非空会拼成 " PAGE  TEXT "）
+    fr.Fields.Add(fr, wdFieldPage, '', false);
+  } catch (e) {
+    // 降级：清空后用 PageNumbers.Add 生成页码数字域（无前后一字线）
+    GW_LogError('写入页码域（' + (isOdd ? '单页' : '双页') + '）', e);
+    try {
+      ft.Range.Text = '';
+      var pns = ft.PageNumbers;
+      try { pns.NumberStyle = 0; } catch (e1) { /* 阿拉伯数字 */ }
+      pns.Add(isOdd ? wdAlignPageNumberRight : wdAlignPageNumberLeft, true);
+    } catch (e2) { GW_LogError('降级插入页码', e2); }
+  }
+  // 字体：宋体四号、自动黑色
+  try {
+    var f = ft.Range.Font;
+    try { f.NameFarEast = fontName; } catch (e3) { /* 忽略 */ }
+    try { f.Name = fontName; } catch (e4) { /* 忽略 */ }
+    try { f.NameAscii = fontName; } catch (e5) { /* 忽略 */ }
+    try { f.Size = size; } catch (e6) { /* 忽略 */ }
+    try { f.Color = wdColorAutomatic; } catch (e7) { /* 忽略 */ }
+  } catch (e8) { /* 忽略 */ }
+  // 对齐与"空一字"：单页右对齐右缩进一字；双页左对齐左缩进一字
+  try {
+    var pf = ft.Range.ParagraphFormat;
+    pf.Alignment = isOdd ? wdAlignParagraphRight : wdAlignParagraphLeft;
+    pf.FirstLineIndent = 0;
+    try { pf.CharacterUnitFirstLineIndent = 0; } catch (e9) { /* 忽略 */ }
+    try {
+      var oddChars = cfg.oddRightChars != null ? cfg.oddRightChars : 1;
+      var evenChars = cfg.evenLeftChars != null ? cfg.evenLeftChars : 1;
+      pf.RightIndent = isOdd ? size * oddChars : 0;
+      pf.LeftIndent = isOdd ? 0 : size * evenChars;
+    } catch (e10) { /* 忽略 */ }
+    try { pf.SpaceBefore = 0; pf.SpaceAfter = 0; } catch (e11) { /* 忽略 */ }
+  } catch (e12) { /* 忽略 */ }
+}
+
+// —— 按国标设置全文页码（每节）——
+function GW_SetupPageNumbers(doc) {
+  var app = GW_GetApp();
+  var cfg = GW_CONFIG.pageNumber || {};
+  if (cfg.enable === false) return;
+  var secs = doc.Sections;
+  for (var i = 1; i <= secs.Count; i++) {
+    try {
+      var sec = secs.Item(i);
+      var ps = sec.PageSetup;
+      try { ps.FooterDistance = GW_Cm(app, cfg.footerDistanceCm != null ? cfg.footerDistanceCm : 2.46); } catch (e0) { /* 忽略 */ }
+      try { ps.OddAndEvenPagesHeaderFooter = true; } catch (e1) { /* 忽略 */ }
+      try { ps.DifferentFirstPageHeaderFooter = !!cfg.skipFirstPage; } catch (e2) { /* 忽略 */ }
+      // 奇偶页页脚：Item(1)=奇数页（单页），Item(3)=偶数页（双页）
+      GW_BuildFooter(sec.Footers.Item(wdHeaderFooterPrimary), true, cfg);
+      GW_BuildFooter(sec.Footers.Item(wdHeaderFooterEvenPages), false, cfg);
+      if (cfg.skipFirstPage) {
+        try { sec.Footers.Item(wdHeaderFooterFirstPage).Range.Text = ''; } catch (e3) { /* 忽略 */ }
+      }
+    } catch (e) {
+      GW_LogError('第 ' + i + ' 节页码', e);
+    }
+  }
+}
+
+// ============================================================
 // 功能 1：全文排版
 // ============================================================
 function GW_FormatAll() {
@@ -293,6 +411,7 @@ function GW_FormatAll() {
   var cnt = 0;
   try {
     GW_SetupPage(doc);
+    GW_SetupPageNumbers(doc);
     GW_SplitSoftSigns(doc);
     var paras = doc.Paragraphs;
     var roles = GW_ComputeRoles(paras, true);
@@ -375,13 +494,27 @@ function GW_Check() {
       }
     }
 
-    // 逐段检查正文
+    // 逐段检查正文 / 抬头（上下文角色：抬头不按正文查）
     var paras = doc.Paragraphs;
+    var roles = GW_ComputeRoles(paras, true);
     for (var i = 1; i <= paras.Count; i++) {
       var para = paras.Item(i);
       var t = GW_CleanText(para.Range.Text).trim();
+      var role = roles[i - 1];
+      if (role === ROLE.ADDRESSEE) {
+        var fa = para.Range.Font, pfa = para.Format;
+        if (fa.NameFarEast !== c.fontAddressee) {
+          issues.push('【抬头】第 ' + i + ' 段主送机关为「' + fa.NameFarEast + '」，应为「' + c.fontAddressee + '」');
+        }
+        if (Math.abs(fa.Size - c.sizeBody) > 0.5) {
+          issues.push('【抬头】第 ' + i + ' 段主送机关为 ' + fa.Size + ' 磅，应为 ' + c.sizeBody + ' 磅（三号）');
+        }
+        if (pfa.Alignment !== wdAlignParagraphLeft || (pfa.FirstLineIndent || 0) > 0.5) {
+          issues.push('【抬头】第 ' + i + ' 段主送机关未顶格（应左对齐、无首行缩进）');
+        }
+        continue;
+      }
       if (!t || t.length <= GW_RULES.bodyMinLen) continue;
-      var role = GW_GetRole(para);
       if (role !== ROLE.BODY) continue;          // 标题/落款等不按正文查
       var f = para.Range.Font;
       if (f.NameFarEast !== c.fontBody) {
@@ -396,6 +529,37 @@ function GW_Check() {
       }
       if (issues.length > 200) { issues.push('……问题过多，仅列出前 200 条……'); break; }
     }
+
+    // 页码（国标：字线页码、奇偶页左右分列、一字线上距版心下 7mm）
+    try {
+      var pcfg = c.pageNumber || {};
+      if (pcfg.enable !== false) {
+        var secs = doc.Sections;
+        for (var si = 1; si <= secs.Count; si++) {
+          var sec = secs.Item(si);
+          var sps = sec.PageSetup;
+          var fdc = 0;
+          try { fdc = app.PointsToCentimeters(sps.FooterDistance); }
+          catch (eP) { fdc = sps.FooterDistance / 28.35; }
+          var targetFd = pcfg.footerDistanceCm != null ? pcfg.footerDistanceCm : 2.46;
+          if (Math.abs(fdc - targetFd) > 0.2) {
+            issues.push('【页码】第 ' + si + ' 节页脚距边界 ' + fdc.toFixed(2) + 'cm，国标应为 ' + targetFd + 'cm');
+          }
+          if (!sps.OddAndEvenPagesHeaderFooter) {
+            issues.push('【页码】第 ' + si + ' 节未启用奇偶页不同（单页码居右、双页码居左）');
+          }
+          var hasPage = false;
+          try {
+            var fts = [sec.Footers.Item(wdHeaderFooterPrimary), sec.Footers.Item(wdHeaderFooterEvenPages)];
+            for (var fi2 = 0; fi2 < fts.length; fi2++) {
+              var fr = fts[fi2].Range;
+              if (fr.Fields.Count > 0 || fr.PageNumbers.Count > 0 || /\bPAGE\b/.test(fr.Text)) { hasPage = true; break; }
+            }
+          } catch (eP2) { /* 忽略 */ }
+          if (!hasPage) issues.push('【页码】第 ' + si + ' 节页脚未检测到页码域（应为 — 页码 —）');
+        }
+      }
+    } catch (eP3) { GW_LogError('页码校验', eP3); }
   } catch (e) { GW_LogError('格式校验', e); }
 
   GW_ShowReport(issues);
@@ -432,7 +596,7 @@ function GW_ShowReport(issues, title) {
   } else {
     var lines = issues.length ? issues.slice() : ['未发现明显的格式问题（静态规则检查，仅供参考）。'];
     text = (title || '公文格式校验报告') + '\n生成时间：' + new Date().toLocaleString() +
-           '\n检查项：页边距 / 正文字体 / 字号 / 行距\n\n' + lines.join('\n');
+           '\n检查项：页边距 / 正文字体 / 字号 / 行距 / 页码\n\n' + lines.join('\n');
   }
   if (!app) { alert((title || '报告') + '\n\n' + text); return; }
   try {

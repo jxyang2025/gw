@@ -28,6 +28,7 @@ var GW_CONFIG = {
   fontH2:    '楷体_GB2312',
   fontH3:    '仿宋_GB2312',
   fontBody:  '仿宋_GB2312',
+  fontAddressee: '楷体_GB2312',   // 主送机关（抬头）：顶格楷体_GB2312 三号
   fontAscii: 'Times New Roman',
 
   // 行距（磅）：固定 28 磅（每页 22 行）
@@ -35,7 +36,21 @@ var GW_CONFIG = {
   lineTitle:  32,
 
   // 首行缩进字符数
-  firstLineChars: 2
+  firstLineChars: 2,
+
+  // 页码（GB/T 9704-2012 7.5）：
+  // 4号半角宋体阿拉伯数字，数字左右各放一条一字线；单页码居右空一字、双页码居左空一字；
+  // 一字线上距版心下边缘 7mm —— 本机 WPS 实测 FooterDistance=2.46cm 时横线上缘正好距版心下 7mm。
+  pageNumber: {
+    enable: true,
+    font: '宋体',
+    size: 14,             // 四号
+    dash: '—',            // 一字线
+    oddRightChars: 1,     // 单页码居右空一字
+    evenLeftChars: 1,     // 双页码居左空一字
+    footerDistanceCm: 2.46,
+    skipFirstPage: false  // 国标未要求首页隐藏；需要时可改 true
+  }
 };
 
 // —— 识别规则表（可调）——
@@ -43,6 +58,7 @@ var GW_RULES = {
   headMaxLen:  30,          // 带序号段落的最大标题字数
   titleMaxLen: 50,          // 文档大标题最大字数（长标题也能识别）
   signMaxLen:  30,          // 落款署名/日期最大字数
+  addresseeMaxLen: 60,      // 主送机关（抬头）最大字数
   endMarks:    '。；;',     // 序号后含这些标点 → 判为正文而非标题
   cnPool:      '一二三四五六七八九十百千零〇', // 中文数字序号池
   h1Sep:       '、',        // 一级标题分隔符
@@ -59,6 +75,7 @@ var GW_RULES = {
 // —— 段落角色 ——
 var ROLE = {
   TITLE: 'title', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h4',
+  ADDRESSEE: 'addressee',
   ATTACH: 'attach', SIGN_NAME: 'sign_name', SIGN_DATE: 'sign_date',
   SIGN: 'sign_date', BODY: 'body', EMPTY: 'empty'
 };
