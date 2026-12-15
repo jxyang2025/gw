@@ -7,26 +7,42 @@
 // 加载项初始化（ribbon.xml 的 onLoad 指定）
 function OnAddinLoad(ribbonUI) {
   try { if (typeof wps !== 'undefined') wps.ribbonUI = ribbonUI; } catch (e) { /* 忽略 */ }
+  try { if (typeof Application !== 'undefined' && Application) Application.ribbonUI = ribbonUI; } catch (e2) { /* 忽略 */ }
   return true;
 }
 
-// 按钮点击：按控件 Id 分发
+// 从 onAction 回调参数中稳健取出控件 Id（兼容 WPS 参数顺序颠倒/多参数的情况）
+function GW_ControlId() {
+  for (var i = 0; i < arguments.length; i++) {
+    var a = arguments[i];
+    if (a && typeof a === 'object' && a.Id) return a.Id;
+  }
+  return '';
+}
+
+// 按钮点击：按控件 Id 分发。WPS 要求回调同步并 return true，否则静默失败。
 function OnAction(control) {
-  var id = control && control.Id ? control.Id : '';
+  var id = GW_ControlId.apply(null, arguments);
+  window.__gwLastId = id;
   try {
     switch (id) {
       case 'btnFormatAll':     GW_FormatAll();      break;
       case 'btnQuickFormat':   GW_QuickFormat();    break;
       case 'btnCheck':         GW_Check();          break;
       case 'btnRestoreColor':
-        if (GW_RestoreColor()) alert('已将全文（含页眉页脚）字体颜色恢复为黑色。');
+        GW_RestoreColor();
+        alert('已尝试把全文（含页眉页脚）字体颜色恢复为黑色。');
         break;
       default:
-        console.warn('[GW] 未知按钮：' + id);
+        // 取不到 Id 时给出可见诊断，避免"点了没反应"
+        alert('公文排版：未能识别按钮。\n收到的参数：' + JSON.stringify(Array.prototype.slice.call(arguments)) +
+              '\n解析出的 Id：' + id + '\n\n' + (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : ''));
     }
   } catch (e) {
-    alert('操作出错：' + (e && e.message ? e.message : e));
+    alert('操作出错：' + (e && e.message ? e.message : e) +
+          '\n\n' + (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : ''));
   }
+  return true;
 }
 
 // 按钮图标：统一指向 images 下的 svg（缺失时 WPS 显示占位图，不影响功能）

@@ -30,16 +30,42 @@ var wdColorOrange           = 49407;
 var msoTrue  = -1;
 var msoFalse = 0;
 
-// —— 取得 Application / ActiveDocument（统一入口，便于判空）——
+// —— 取得 Application / ActiveDocument ——
+// WPS 客户端 JSAPI 的标准全局对象是 Application，优先用它。
+// wps.WpsApplication() 是另一套封装，部分版本返回的对象取不到 ActiveDocument，降为兜底。
 function GW_GetApp() {
-  return (typeof wps !== 'undefined' && wps.WpsApplication)
-    ? wps.WpsApplication()
-    : (typeof Application !== 'undefined' ? Application : null);
+  try { if (typeof Application !== 'undefined' && Application) return Application; } catch (e) { /* 忽略 */ }
+  try {
+    if (typeof wps !== 'undefined' && wps && typeof wps.WpsApplication === 'function') {
+      var a = wps.WpsApplication();
+      if (a) return a;
+    }
+  } catch (e2) { /* 忽略 */ }
+  return null;
 }
 function GW_GetDoc() {
   var app = GW_GetApp();
   if (!app) return null;
-  return app.ActiveDocument || null;
+  try { return app.ActiveDocument || null; } catch (e) { return null; }
+}
+
+// —— 环境诊断：把关键对象状态拼成文本，随执行报告一起输出 ——
+function GW_DiagInfo() {
+  var L = [];
+  try { L.push('全局 Application：' + ((typeof Application !== 'undefined' && Application) ? '可用' : '不可用')); }
+  catch (e) { L.push('全局 Application：读取异常 ' + e.message); }
+  try { L.push('wps 对象：' + ((typeof wps !== 'undefined' && wps) ? '可用' : '不可用')); }
+  catch (e2) { L.push('wps 对象：读取异常 ' + e2.message); }
+  L.push('GW_GetApp()：' + (GW_GetApp() ? '取得' : '未取得'));
+  var doc = GW_GetDoc();
+  L.push('ActiveDocument：' + (doc ? '取得' : '未取得'));
+  if (doc) {
+    L.push('文档名：' + (doc.Name || '(未知)'));
+    try { L.push('段落总数：' + doc.Paragraphs.Count); }
+    catch (e3) { L.push('段落总数：读取失败 ' + e3.message); }
+  }
+  try { L.push('最后按钮ID：' + (window.__gwLastId || '(未记录)')); } catch (e4) { /* 忽略 */ }
+  return L.join('\n');
 }
 
 // —— 厘米转磅（优先用 WPS 官方换算，兜底 28.35）——

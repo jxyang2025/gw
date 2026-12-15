@@ -274,28 +274,40 @@ function GW_Check() {
   GW_ShowReport(issues);
 }
 
-// —— 弹出结果：若有错误一并显示 ——
+// —— 报告结果：生成一份报告文档（弹窗可能被 WPS 拦截，文档最可靠）——
 function GW_Report(title, cnt, doc) {
   var errs = GW_Errors();
-  var msg = title + '，共处理 ' + cnt + ' 个段落。';
+  var lines = [
+    title,
+    '处理段落数：' + cnt,
+    '跳过段落数：' + errs.length,
+    '',
+    '【环境诊断】',
+    (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : '(诊断函数不可用)')
+  ];
   if (errs.length) {
-    msg += '\n\n有 ' + errs.length + ' 处跳过（字体颜色已恢复）：\n';
-    for (var i = 0; i < Math.min(errs.length, 8); i++) msg += '· ' + errs[i] + '\n';
-    if (errs.length > 8) msg += '……等共 ' + errs.length + ' 处\n';
-    msg += '\n请把本提示截图反馈，以便修复。';
+    lines.push('', '【错误明细】');
+    for (var i = 0; i < Math.min(errs.length, 20); i++) lines.push('· ' + errs[i]);
+    if (errs.length > 20) lines.push('……等共 ' + errs.length + ' 处');
   }
-  alert(msg);
+  lines.push('', '把本报告内容截图或复制反馈，便于定位问题。');
+  GW_ShowReport(lines.join('\n'), title);
+  // 同时尝试弹窗（若未被拦截用户可直接看到）
+  alert(title + '，共处理 ' + cnt + ' 个段落' + (errs.length ? '，跳过 ' + errs.length + ' 处（详见报告文档）' : '') + '。');
 }
 
-// —— 生成校验报告文档 ——
-function GW_ShowReport(issues) {
+// —— 生成报告文档（issues 可为字符串，或问题数组）——
+function GW_ShowReport(issues, title) {
   var app = GW_GetApp();
-  var lines = issues.length
-    ? issues.slice()
-    : ['未发现明显的格式问题（静态规则检查，仅供参考）。'];
-  var text = '公文格式校验报告\n生成时间：' + new Date().toLocaleString() +
-             '\n检查项：页边距 / 正文字体 / 字号 / 行距\n\n' +
-             lines.join('\n');
+  var text;
+  if (typeof issues === 'string') {
+    text = issues;
+  } else {
+    var lines = issues.length ? issues.slice() : ['未发现明显的格式问题（静态规则检查，仅供参考）。'];
+    text = (title || '公文格式校验报告') + '\n生成时间：' + new Date().toLocaleString() +
+           '\n检查项：页边距 / 正文字体 / 字号 / 行距\n\n' + lines.join('\n');
+  }
+  if (!app) { alert((title || '报告') + '\n\n' + text); return; }
   try {
     var report = app.Documents.Add();
     report.Content.Text = text;
@@ -303,6 +315,6 @@ function GW_ShowReport(issues) {
     f.NameFarEast = '仿宋_GB2312';
     f.Size = 12;
   } catch (e) {
-    alert('公文格式校验报告\n\n' + text);
+    alert((title || '报告') + '\n\n' + text);
   }
 }
