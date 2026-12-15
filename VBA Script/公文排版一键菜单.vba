@@ -126,19 +126,40 @@ Function GW_GetBodyLine() As Double
 End Function
 
 
-' 主过程：公文自动排版
+' 主过程：公文自动排版（含错误兜底：中途出错也恢复黑色并报告出错步骤）
 Function GW_AutoFormat() As Long
+    Dim sStep As String
+    On Error GoTo EH
 ' 依次执行各排版步骤（参数已国标化/配置化，见顶部配置区）
+    sStep = "设置页面(PaperA4)"
     PaperA4          ' 设置纸张为A4，页边距等
+    sStep = "初始化(Initial)"
     Initial          ' 初始化文档：删除域、转换编号、替换特殊字符等
+    sStep = "标题2-5级(Title2345)"
     Title2345        ' 处理标题2~5级（一、/（一）/1．/（1）等）
+    sStep = "主标题(Title1)"
     Title1           ' 处理一级标题（主标题）
+    sStep = "落款(Inscribe)"
     Inscribe         ' 处理落款（日期、单位、附件等）
+    sStep = "页码(PageNumber)"
     PageNumber       ' 插入页码（公文格式：一字线居中）
+    sStep = "视图(NumPages)"
     NumPages         ' 根据页数调整显示视图
     Selection.HomeKey Unit:=wdStory  ' 光标移到文档开头
     ActiveDocument.Content.Font.Color = wdColorAutomatic ' 恢复字体颜色为自动
     Options.ReplaceSelection = True '恢复键入时替换所选内容为勾选状态
+    GW_AutoFormat = 0
+    Exit Function
+EH:
+    ' 任何一步出错都强制恢复颜色，避免全文停留在蓝色标记状态
+    On Error Resume Next
+    ActiveDocument.Content.Font.Color = wdColorAutomatic
+    Options.ReplaceSelection = True
+    GW_AutoFormat = Err.Number
+    MsgBox "排版在【" & sStep & "】这一步中断。" & vbCrLf & _
+           "错误 " & Err.Number & "：" & Err.Description & vbCrLf & vbCrLf & _
+           "字体颜色已恢复为黑色，但排版可能未完成。" & vbCrLf & _
+           "请把本提示截图反馈，以便定位修复。", vbExclamation, "排版出错"
 End Function
 
 ' 设置A4纸张和页边距（兼容横纵向）
@@ -1750,9 +1771,11 @@ Function Q_QuickFormat() As Long
     Dim role As String
     Dim cnt As Long
     Dim selStart As Long, selEnd As Long
+    On Error GoTo EH
 
     If Selection.Type = wdSelectionIP Then
         MsgBox "请先在文档中选中需要快排的段落，再运行本脚本。", vbInformation, "选中快排"
+        Q_QuickFormat = 0
         Exit Function
     End If
 
@@ -1788,6 +1811,16 @@ Function Q_QuickFormat() As Long
     If selEnd > selStart Then ActiveDocument.Range(selStart, selEnd).Font.Color = wdColorAutomatic
     Application.ScreenUpdating = True
     MsgBox "选中快排完成，共处理 " & cnt & " 个段落。", vbInformation, "选中快排"
+    Q_QuickFormat = 0
+    Exit Function
+EH:
+    On Error Resume Next
+    If selEnd > selStart Then ActiveDocument.Range(selStart, selEnd).Font.Color = wdColorAutomatic
+    Application.ScreenUpdating = True
+    Q_QuickFormat = Err.Number
+    MsgBox "选中快排在第 " & cnt + 1 & " 个段落中断。" & vbCrLf & _
+           "错误 " & Err.Number & "：" & Err.Description & vbCrLf & vbCrLf & _
+           "选中范围颜色已恢复，请把本提示截图反馈。", vbExclamation, "选中快排出错"
 End Function
 
 

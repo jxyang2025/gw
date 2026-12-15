@@ -176,6 +176,7 @@ Sub 公文选中快排()
     Dim role As String
     Dim cnt As Long
     Dim selStart As Long, selEnd As Long
+    On Error GoTo EH
 
     If Selection.Type = wdSelectionIP Then
         MsgBox "请先在文档中选中需要快排的段落，再运行本脚本。", vbInformation, "选中快排"
@@ -214,4 +215,12 @@ Sub 公文选中快排()
     If selEnd > selStart Then ActiveDocument.Range(selStart, selEnd).Font.Color = wdColorAutomatic
     Application.ScreenUpdating = True
     MsgBox "选中快排完成，共处理 " & cnt & " 个段落。", vbInformation, "选中快排"
+    Exit Sub
+EH:
+    On Error Resume Next
+    If selEnd > selStart Then ActiveDocument.Range(selStart, selEnd).Font.Color = wdColorAutomatic
+    Application.ScreenUpdating = True
+    MsgBox "选中快排在第 " & cnt + 1 & " 个段落中断。" & vbCrLf & _
+           "错误 " & Err.Number & "：" & Err.Description & vbCrLf & vbCrLf & _
+           "选中范围颜色已恢复，请把本提示截图反馈。", vbExclamation, "选中快排出错"
 End Sub
