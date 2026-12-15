@@ -9,6 +9,7 @@
 ' 用途：先选中若干段落，再运行本脚本，只对选中段落套用国标格式
 ' 依据：GB/T 9704-2012《党政机关公文格式》
 ' 识别规则：按段落开头的编号模式判定角色（不依赖字体颜色标记）
+' 调参入口：顶部「识别规则表」的 R_* 常量（与格式校验器同步修改）
 ' 用法：未选中内容时给出提示并退出，不会误改全文
 ' 改造：jxyang2025/gw（fork 自 xkonglong/gw，遵循 MIT 协议）
 ' 注意：本脚本与"公文自动排版2026_国标配置版.vba"的配置区参数保持一致
@@ -23,6 +24,21 @@ Private Const Q_BODY_FONT  As String = "仿宋_GB2312"
 Private Const Q_SIZE_TITLE As Double = 22
 Private Const Q_SIZE_BODY  As Double = 16
 Private Const Q_LINE_BODY  As Double = 28
+
+' ===== 识别规则表（改这里即可调整判定，无需动下方代码）=====
+' 说明：带序号段落要判为标题，必须同时满足「字数够短」且「不含排除标点」
+Private Const R_HEAD_MAX_LEN  As Integer = 30      ' 带序号标题最大字数，超过按正文（真标题多为6-22字）
+Private Const R_TITLE_MAX_LEN As Integer = 30      ' 居中主标题/落款日期的最大字数
+Private Const R_END_MARKS     As String = "。；;"  ' 排除标点：标题序号后含这些标点即按正文
+Private Const R_CN_POOL       As String = "一二三四五六七八九十百"  ' 中文数字序号字符池
+Private Const R_H1_SEP        As String = "、"     ' 一级标题分隔符（一、/ 二、）
+Private Const R_PAREN_L       As String = "（("    ' 二四级标题左括号（全角+半角）
+Private Const R_PAREN_R_FULL  As String = "）"     ' 二四级标题右括号-全角
+Private Const R_PAREN_R_HALF  As String = ")"      ' 二四级标题右括号-半角
+Private Const R_H3_SEPS       As String = ".．、"  ' 三级标题分隔符（1./ 1．/ 1、）
+Private Const R_ATTACH_KEY    As String = "附件"   ' 附件说明关键词（段落以此开头）
+Private Const R_DATE_PATTERN  As String = "*年*月*日"  ' 落款日期模式，* 表示任意字符
+' ===== 识别规则表结束 =====
 
 ' 判断字符串 s 的每个字符是否都属于 pool（用于识别中文数字序号）
 Function Q_AllIn(ByVal s As String, ByVal pool As String) As Boolean
@@ -40,23 +56,34 @@ Function Q_AllIn(ByVal s As String, ByVal pool As String) As Boolean
     Q_AllIn = True
 End Function
 
-' 判定段落角色：title/h1/h2/h3/h4/attach/sign/body/empty
-' 判断带序号的段落是否为“真标题”：短（<=30字）且序号后无句号/分号
+' 判定段落文本是否含排除标点（判据取自识别规则表 R_END_MARKS）
+Function Q_HasEndMark(ByVal s As String) As Boolean
+    Dim k As Long
+    Q_HasEndMark = False
+    For k = 1 To Len(R_END_MARKS)
+        If InStr(s, Mid(R_END_MARKS, k, 1)) > 0 Then
+            Q_HasEndMark = True
+            Exit Function
+        End If
+    Next k
+End Function
+
+' 判断带序号的段落是否为“真标题”——判据全部取自上方识别规则表
 ' 实测依据：真标题如“一、主要工作”“（一）加强组织领导”均短且无句号；
 ' 而“一、按照《…》要求，持续开展…”“（二）群防群治格局尚未形成。辖区…”等
 ' 是带序号的正文条目（长 或 含句号），不能当标题套格式。
 Function Q_IsHeadingText(ByVal s As String) As Boolean
     Q_IsHeadingText = False
-    If Len(s) > 30 Then Exit Function
-    If InStr(s, "。") > 0 Or InStr(s, "；") > 0 Or InStr(s, ";") > 0 Then Exit Function
+    If Len(s) > R_HEAD_MAX_LEN Then Exit Function
+    If Q_HasEndMark(s) Then Exit Function
     Q_IsHeadingText = True
 End Function
 
+' 判定段落角色：title/h1/h2/h3/h4/attach/sign/body/empty
+' 所有判据均取自上方识别规则表，改规则表即可调整识别行为
 Function Q_GetRole(ByVal p As Paragraph) As String
     Dim s As String, c As String
     Dim i As Long
-    Dim cn As String
-    cn = "一二三四五六七八九十百"
     s = Trim(Replace(p.Range.Text, vbCr, ""))
 
     If Len(s) = 0 Then
@@ -64,23 +91,23 @@ Function Q_GetRole(ByVal p As Paragraph) As String
         Exit Function
     End If
 
-    ' 一级标题：一、二、…… 十、（须短且无句号，否则按正文）
-    i = InStr(s, "、")
+    ' 一级标题：一、二、……（分隔符/数字池取自规则表）
+    i = InStr(s, R_H1_SEP)
     If i > 1 Then
         c = Left(s, i - 1)
-        If Q_AllIn(c, cn) And Q_IsHeadingText(s) Then
+        If Q_AllIn(c, R_CN_POOL) And Q_IsHeadingText(s) Then
             Q_GetRole = "h1"
             Exit Function
         End If
     End If
 
-    ' 二级/四级标题：（一） / （1）（须短且无句号）
-    If Left(s, 1) = "（" Or Left(s, 1) = "(" Then
-        i = InStr(s, "）")
-        If i = 0 Then i = InStr(s, ")")
+    ' 二级/四级标题：（一） / （1）
+    If InStr(R_PAREN_L, Left(s, 1)) > 0 Then
+        i = InStr(s, R_PAREN_R_FULL)
+        If i = 0 Then i = InStr(s, R_PAREN_R_HALF)
         If i > 2 Then
             c = Mid(s, 2, i - 2)
-            If Q_AllIn(c, cn) And Q_IsHeadingText(s) Then
+            If Q_AllIn(c, R_CN_POOL) And Q_IsHeadingText(s) Then
                 Q_GetRole = "h2"
                 Exit Function
             ElseIf IsNumeric(c) And Q_IsHeadingText(s) Then
@@ -90,29 +117,29 @@ Function Q_GetRole(ByVal p As Paragraph) As String
         End If
     End If
 
-    ' 三级标题：1. / 1． / 1、（须短且无句号）
+    ' 三级标题：1. / 1． / 1、
     If IsNumeric(Left(s, 1)) Then
         c = Mid(s, 2, 1)
-        If (c = "." Or c = "．" Or c = "、") And Q_IsHeadingText(s) Then
+        If Len(c) > 0 And InStr(R_H3_SEPS, c) > 0 And Q_IsHeadingText(s) Then
             Q_GetRole = "h3"
             Exit Function
         End If
     End If
 
     ' 附件说明
-    If Left(s, 2) = "附件" Then
+    If Left(s, Len(R_ATTACH_KEY)) = R_ATTACH_KEY Then
         Q_GetRole = "attach"
         Exit Function
     End If
 
     ' 落款日期
-    If s Like "*年*月*日" And Len(s) <= 30 Then
+    If s Like R_DATE_PATTERN And Len(s) <= R_TITLE_MAX_LEN Then
         Q_GetRole = "sign"
         Exit Function
     End If
 
     ' 主标题：居中且较短、无编号
-    If p.Alignment = wdAlignParagraphCenter And Len(s) <= 30 Then
+    If p.Alignment = wdAlignParagraphCenter And Len(s) <= R_TITLE_MAX_LEN Then
         Q_GetRole = "title"
         Exit Function
     End If
