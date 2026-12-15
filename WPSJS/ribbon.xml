@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddinLoad">
+  <ribbon startFromScratch="false">
+    <tabs>
+      <tab id="gwFormatTab" label="公文排版">
+        <group id="gwMainGroup" label="国标排版">
+          <button id="btnFormatAll" label="一键排版" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="按 GB/T 9704 国标对全文一键排版"/>
+          <button id="btnQuickFormat" label="选中快排" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="只重排选中的段落"/>
+          <button id="btnCheck" label="格式校验" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="只读扫描格式问题，生成报告"/>
+          <button id="btnRestoreColor" label="恢复黑色" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="把全文颜色恢复为黑色（救急用）"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

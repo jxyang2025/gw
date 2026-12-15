@@ -1,0 +1,91 @@
+/* ============================================================
+ * util.js —— WPS JSAPI 枚举常量与工具函数
+ * 说明：JSAPI 未内置 wd* 常量，集中在此定义，数值取 Word/WPS 标准枚举。
+ * ============================================================ */
+
+// —— 段落对齐 ——
+var wdAlignParagraphLeft    = 0;
+var wdAlignParagraphCenter  = 1;
+var wdAlignParagraphRight   = 2;
+var wdAlignParagraphJustify = 3;
+
+// —— 行距规则 ——
+var wdLineSpaceSingle       = 0;
+var wdLineSpace1pt5         = 1;
+var wdLineSpaceDouble       = 2;
+var wdLineSpaceAtLeast      = 3;
+var wdLineSpaceExactly      = 4;
+var wdLineSpaceMultiple     = 5;
+
+// —— 字体颜色 ——
+var wdColorAutomatic        = -16777216; // 自动（通常黑色）
+var wdColorBlack            = 0;
+var wdColorBlue             = 16711680;  // &H0000FF
+var wdColorRed              = 255;       // &H0000FF (BGR)
+var wdColorPink             = 16761175;
+var wdColorGreen            = 65280;
+var wdColorOrange           = 49407;
+
+// —— 粗体 ——
+var msoTrue  = -1;
+var msoFalse = 0;
+
+// —— 取得 Application / ActiveDocument（统一入口，便于判空）——
+function GW_GetApp() {
+  return (typeof wps !== 'undefined' && wps.WpsApplication)
+    ? wps.WpsApplication()
+    : (typeof Application !== 'undefined' ? Application : null);
+}
+function GW_GetDoc() {
+  var app = GW_GetApp();
+  if (!app) return null;
+  return app.ActiveDocument || null;
+}
+
+// —— 厘米转磅（优先用 WPS 官方换算，兜底 28.35）——
+function GW_Cm(app, cm) {
+  try {
+    if (app && typeof app.CentimetersToPoints === 'function') {
+      return app.CentimetersToPoints(cm);
+    }
+  } catch (e) { /* 落到兜底 */ }
+  return cm * 28.35;
+}
+
+// —— 清除段落标记等控制字符，取纯文本 ——
+function GW_CleanText(t) {
+  return String(t == null ? '' : t).replace(/[\r\n\u0007\v\f]/g, '');
+}
+
+// —— 记录一次运行中的错误（供报告/兜底用）——
+function GW_Errors() {
+  if (!window.__gwErrors) window.__gwErrors = [];
+  return window.__gwErrors;
+}
+function GW_LogError(where, err) {
+  var msg = (err && err.message) ? err.message : String(err);
+  GW_Errors().push(where + '：' + msg);
+  if (typeof console !== 'undefined') console.error('[GW]', where, err);
+}
+function GW_ClearErrors() { window.__gwErrors = []; }
+
+// —— 恢复全文（含页眉页脚）字体颜色为自动，救急用 ——
+function GW_RestoreColor() {
+  var doc = GW_GetDoc();
+  if (!doc) return false;
+  try { doc.Content.Font.Color = wdColorAutomatic; } catch (e) { GW_LogError('恢复正文颜色', e); }
+  try {
+    var secs = doc.Sections;
+    for (var i = 1; i <= secs.Count; i++) {
+      var sec = secs.Item(i);
+      var hfs = [sec.Headers, sec.Footers];
+      for (var k = 0; k < hfs.length; k++) {
+        var coll = hfs[k];
+        for (var j = 1; j <= coll.Count; j++) {
+          try { coll.Item(j).Range.Font.Color = wdColorAutomatic; } catch (e2) { /* 忽略单个页眉页脚 */ }
+        }
+      }
+    }
+  } catch (e3) { GW_LogError('恢复页眉页脚颜色', e3); }
+  return true;
+}

@@ -1,0 +1,17 @@
+{
+  "name": "gw-gongwen-format-wpsjs",
+  "version": "1.0.0",
+  "description": "公文排版助手 WPSJS 加载项 - 依据 GB/T 9704-2012 国标自动排版",
+  "addonType": "wps",
+  "main": "index.html",
+  "author": "jxyang2025 (基于 xkonglong/gw, MIT)",
+  "license": "MIT",
+  "scripts": {
+    "debug": "wpsjs debug",
+    "build": "wpsjs build",
+    "publish": "wpsjs publish"
+  },
+  "devDependencies": {
+    "wps-jsapi": "latest"
+  }
+}
