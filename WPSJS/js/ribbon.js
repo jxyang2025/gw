@@ -34,13 +34,21 @@ function OnAction(control) {
         alert('已尝试把全文（含页眉页脚）字体颜色恢复为黑色。');
         break;
       default:
-        // 取不到 Id 时给出可见诊断，避免"点了没反应"
-        alert('公文排版：未能识别按钮。\n收到的参数：' + JSON.stringify(Array.prototype.slice.call(arguments)) +
-              '\n解析出的 Id：' + id + '\n\n' + (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : ''));
+        // 正常不输出调试内容；只有 debug=true 才展示参数诊断
+        if (typeof GW_CONFIG !== 'undefined' && GW_CONFIG.debug) {
+          alert('公文排版：未能识别按钮。\n收到的参数：' + JSON.stringify(Array.prototype.slice.call(arguments)) +
+                '\n解析出的 Id：' + id + '\n\n' + (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : ''));
+        } else {
+          alert('公文排版：按钮未识别，请彻底退出并重启 WPS 后再试。');
+        }
     }
   } catch (e) {
-    alert('操作出错：' + (e && e.message ? e.message : e) +
-          '\n\n' + (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : ''));
+    if (typeof GW_CONFIG !== 'undefined' && GW_CONFIG.debug) {
+      alert('操作出错：' + (e && e.message ? e.message : e) +
+            '\n\n' + (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : ''));
+    } else {
+      alert('操作出错：' + (e && e.message ? e.message : e));
+    }
   }
   return true;
 }

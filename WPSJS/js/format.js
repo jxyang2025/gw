@@ -112,24 +112,64 @@ function GW_GetRole(para, isFirst) {
 // 上下文识别：段落角色数组（含落款署名）+ 落款软回车拆分
 // ============================================================
 
+// —— 段落是否位于表格单元格内 ——
+// 表格单元格会被 doc.Paragraphs 一起枚举出来，其内容常短且居中，
+// 若不排除会被误判成"大标题"（小标宋二号），必须整体跳过不排版。
+function GW_IsInTable(para) {
+  try { if (para.Range.Information(wdWithInTable)) return true; } catch (e) { /* 降级判断 */ }
+  try { if (para.Range.Tables && para.Range.Tables.Count > 0) return true; } catch (e2) { /* 降级判断 */ }
+  try { return /\x07/.test(para.Range.Text || ''); } catch (e3) { /* 忽略 */ }
+  return false;
+}
+
+// —— 是否表格题注：紧贴在表格前、居中或"情况表/统计表/一览表/明细表"等典型表题 ——
+// 表题不是公文大标题，不能按小标宋二号居中排版（也不按正文首行缩进）。
+function GW_IsTableCaption(para, text, nextInTable) {
+  if (!nextInTable) return false;
+  if (!text || text.length > 40) return false;
+  if (/[。；;：:，,！？!?]/.test(text)) return false;
+  if (!/(表|清单|明细|统计)$/.test(text)) return false;
+  var al = -1;
+  try { al = para.Format.Alignment; } catch (e) { /* 忽略 */ }
+  if (al === wdAlignParagraphCenter) return true;
+  return /(情况表|统计表|一览表|明细表|对比表|汇总表|登记表|排查表|清单|明细)$/.test(text);
+}
+
 // —— 统一识别所有段落角色（allowFirstTitle：首个非空段可按标题识别）——
 function GW_ComputeRoles(paras, allowFirstTitle) {
   var roles = [];
+  var n = paras.Count;
+  // 先标记表格内段落：表格内文字一律不参与标题/正文/抬头识别
+  var inTable = [];
+  for (var t = 1; t <= n; t++) {
+    var flag = false;
+    try { flag = GW_IsInTable(paras.Item(t)); } catch (e0) { flag = false; }
+    inTable.push(flag);
+  }
   var firstSeen = false;
   var bodyStarted = false;   // 正文开始后不再识别抬头
-  for (var i = 1; i <= paras.Count; i++) {
+  for (var i = 1; i <= n; i++) {
+    if (inTable[i - 1]) {
+      roles.push(ROLE.TABLE);
+      continue;
+    }
     var role;
     try {
       role = GW_GetRole(paras.Item(i), allowFirstTitle && !firstSeen);
     } catch (e) { role = ROLE.BODY; }
     if (role !== ROLE.EMPTY) {
-      // 主送机关（抬头）位于标题之后、正文之前：以冒号结尾的短段
-      if (role === ROLE.BODY && !bodyStarted) {
-        var txt = '';
-        try { txt = GW_CleanText(paras.Item(i).Range.Text).trim(); } catch (e1) { /* 忽略 */ }
-        if (GW_IsAddresseeText(txt)) role = ROLE.ADDRESSEE;
+      var txt = '';
+      try { txt = GW_CleanText(paras.Item(i).Range.Text).trim(); } catch (e1) { /* 忽略 */ }
+      // 表格题注：跳过"大标题"判断（居中短句容易误判）
+      if (GW_IsTableCaption(paras.Item(i), txt, i < n && inTable[i])) {
+        role = ROLE.TABLE_CAPTION;
+      } else if (role !== ROLE.TABLE_CAPTION) {
+        // 主送机关（抬头）位于标题之后、正文之前：以冒号结尾的短段
+        if (role === ROLE.BODY && !bodyStarted && GW_IsAddresseeText(txt)) {
+          role = ROLE.ADDRESSEE;
+        }
+        if (role === ROLE.BODY) bodyStarted = true;
       }
-      if (role === ROLE.BODY) bodyStarted = true;
       firstSeen = true;
     }
     roles.push(role);
@@ -159,6 +199,7 @@ function GW_SplitSoftSigns(doc) {
       var para = paras.Item(i);
       var raw = para.Range.Text || '';
       if (raw.indexOf('\x0b') < 0) continue;
+      if (GW_IsInTable(para)) continue;   // 表格单元格内不拆落款
       var segs = raw.split('\x0b');
       if (segs.length !== 2) continue;
       var a = GW_CleanText(segs[0]).trim();
@@ -264,6 +305,15 @@ function GW_ApplyRole(para, role, prevRole) {
       try { pf.LeftIndent = 0; } catch (e8) { /* 忽略 */ }
       try { pf.HangingPunctuation = false; } catch (e9) { /* 忽略 */ }
       break;
+    case ROLE.TABLE_CAPTION:
+      // 表格题注：按正文字体字号（仿宋_GB2312 三号 / 固定28磅），保留原对齐，不缩进
+      GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
+      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      pf.FirstLineIndent = 0;
+      try { pf.CharacterUnitFirstLineIndent = 0; } catch (e10) { /* 忽略 */ }
+      break;
+    case ROLE.TABLE:
+      return;   // 表格内单元格：保持原样，不做任何排版
     case ROLE.ATTACH:
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphLeft;
@@ -418,7 +468,7 @@ function GW_FormatAll() {
     for (var i = 1; i <= paras.Count; i++) {
       try {
         var role = roles[i - 1];
-        if (!role || role === ROLE.EMPTY) continue;
+        if (!role || role === ROLE.EMPTY || role === ROLE.TABLE) continue;
         GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
         cnt++;
       } catch (e) { GW_LogError('第 ' + i + ' 段', e); }
@@ -452,7 +502,7 @@ function GW_QuickFormat() {
     for (var i = 1; i <= paras.Count; i++) {
       try {
         var role = roles[i - 1];
-        if (!role || role === ROLE.EMPTY) continue;
+        if (!role || role === ROLE.EMPTY || role === ROLE.TABLE) continue;
         GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
         cnt++;
       } catch (e) { GW_LogError('选中第 ' + i + ' 段', e); }
@@ -501,6 +551,7 @@ function GW_Check() {
       var para = paras.Item(i);
       var t = GW_CleanText(para.Range.Text).trim();
       var role = roles[i - 1];
+      if (role === ROLE.TABLE || role === ROLE.TABLE_CAPTION) continue;   // 表格内容不按正文查
       if (role === ROLE.ADDRESSEE) {
         var fa = para.Range.Font, pfa = para.Format;
         if (fa.NameFarEast !== c.fontAddressee) {
@@ -565,26 +616,36 @@ function GW_Check() {
   GW_ShowReport(issues);
 }
 
-// —— 报告结果：生成一份报告文档（弹窗可能被 WPS 拦截，文档最可靠）——
+// —— 报告结果：正常使用静默；仅当 GW_CONFIG.debug=true 或出现跳过错误时才提示 ——
 function GW_Report(title, cnt, doc) {
   var errs = GW_Errors();
-  var lines = [
-    title,
-    '处理段落数：' + cnt,
-    '跳过段落数：' + errs.length,
-    '',
-    '【环境诊断】',
-    (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : '(诊断函数不可用)')
-  ];
-  if (errs.length) {
-    lines.push('', '【错误明细】');
-    for (var i = 0; i < Math.min(errs.length, 20); i++) lines.push('· ' + errs[i]);
-    if (errs.length > 20) lines.push('……等共 ' + errs.length + ' 处');
+  if (GW_CONFIG.debug) {
+    var lines = [
+      title,
+      '处理段落数：' + cnt,
+      '跳过段落数：' + errs.length,
+      '',
+      '【环境诊断】',
+      (typeof GW_DiagInfo === 'function' ? GW_DiagInfo() : '(诊断函数不可用)')
+    ];
+    if (errs.length) {
+      lines.push('', '【错误明细】');
+      for (var i = 0; i < Math.min(errs.length, 20); i++) lines.push('· ' + errs[i]);
+      if (errs.length > 20) lines.push('……等共 ' + errs.length + ' 处');
+    }
+    lines.push('', '把本报告内容截图或复制反馈，便于定位问题。');
+    GW_ShowReport(lines.join('\n'), title);
+    alert(title + '，共处理 ' + cnt + ' 个段落' + (errs.length ? '，跳过 ' + errs.length + ' 处（详见报告文档）' : '') + '。');
+    return;
   }
-  lines.push('', '把本报告内容截图或复制反馈，便于定位问题。');
-  GW_ShowReport(lines.join('\n'), title);
-  // 同时尝试弹窗（若未被拦截用户可直接看到）
-  alert(title + '，共处理 ' + cnt + ' 个段落' + (errs.length ? '，跳过 ' + errs.length + ' 处（详见报告文档）' : '') + '。');
+  // 正常模式：成功不弹任何提示/不生成报告文档；有跳过项才简要提示
+  if (errs.length) {
+    var msg = title + '，但跳过 ' + errs.length + ' 处：\n';
+    for (var k = 0; k < Math.min(errs.length, 5); k++) msg += '· ' + errs[k] + '\n';
+    if (errs.length > 5) msg += '……等共 ' + errs.length + ' 处\n';
+    msg += '\n如需详细诊断请在 config.js 把 debug 改为 true 后重试。';
+    alert(msg);
+  }
 }
 
 // —— 生成报告文档（issues 可为字符串，或问题数组）——

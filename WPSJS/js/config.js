@@ -7,6 +7,10 @@
 
 // —— 国标排版参数 ——
 var GW_CONFIG = {
+  // 调试开关：false = 正常使用（排版成功静默、不弹任何调试信息/报告文档）；
+  // 排查问题时改为 true，会生成执行报告文档并弹窗。
+  debug: false,
+
   // 页边距（厘米）：上 下 左 右
   marginTop:    3.7,
   marginBottom: 3.5,
@@ -76,6 +80,7 @@ var GW_RULES = {
 var ROLE = {
   TITLE: 'title', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h4',
   ADDRESSEE: 'addressee',
+  TABLE: 'table', TABLE_CAPTION: 'table_caption',
   ATTACH: 'attach', SIGN_NAME: 'sign_name', SIGN_DATE: 'sign_date',
   SIGN: 'sign_date', BODY: 'body', EMPTY: 'empty'
 };

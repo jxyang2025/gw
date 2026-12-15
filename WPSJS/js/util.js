@@ -35,6 +35,7 @@ var wdHeaderFooterPrimary  = 1;
 var wdHeaderFooterFirstPage = 2;
 var wdHeaderFooterEvenPages = 3;
 var wdFieldPage            = 33;
+var wdWithInTable          = 12;        // Range.Information 参数：是否位于表格内
 var wdCollapseEnd          = 0;
 var wdCollapseStart        = 1;
 var wdAlignPageNumberLeft  = 0;
