@@ -22,6 +22,8 @@ var GW_CONFIG = {
 
   // 字体
   fontTitle: '方正小标宋简体',
+  // 标题字体候选（当前机器 WPS 字体列表里没有首选时可自动回退，按顺序取第一个已安装的）
+  fontTitleFallbacks: ['方正小标宋_GBK', '方正小标宋简体_GBK', '方正大标宋简体'],
   fontH1:    '黑体',
   fontH2:    '楷体_GB2312',
   fontH3:    '仿宋_GB2312',
@@ -39,6 +41,8 @@ var GW_CONFIG = {
 // —— 识别规则表（可调）——
 var GW_RULES = {
   headMaxLen:  30,          // 带序号段落的最大标题字数
+  titleMaxLen: 50,          // 文档大标题最大字数（长标题也能识别）
+  signMaxLen:  30,          // 落款署名/日期最大字数
   endMarks:    '。；;',     // 序号后含这些标点 → 判为正文而非标题
   cnPool:      '一二三四五六七八九十百千零〇', // 中文数字序号池
   h1Sep:       '、',        // 一级标题分隔符
@@ -47,12 +51,14 @@ var GW_RULES = {
   parenRFull:  '）',        // 右括号（全角）
   parenRHalf:  ')',         // 右括号（半角）
   attachKey:   '附件',      // 附件说明关键词
-  datePattern: /年.*月.*日/,// 落款日期模式
+  // 落款日期：支持"2026年12月15日""2026年10月""二〇二六年十月"（年月/无日均可）
+  datePattern: /^[〇零○O0-9一二三四五六七八九十]{4}\s*年\s*[〇零○0-9一二三四五六七八九十]{1,2}\s*月(\s*[〇零○0-9一二三四五六七八九十]{1,3}\s*日)?$/,
   bodyMinLen:  20           // 校验器：疑似正文最小字数
 };
 
 // —— 段落角色 ——
 var ROLE = {
   TITLE: 'title', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h4',
-  ATTACH: 'attach', SIGN: 'sign', BODY: 'body', EMPTY: 'empty'
+  ATTACH: 'attach', SIGN_NAME: 'sign_name', SIGN_DATE: 'sign_date',
+  SIGN: 'sign_date', BODY: 'body', EMPTY: 'empty'
 };

@@ -22,11 +22,45 @@ function GW_IsHeadingText(s) {
   return true;
 }
 
-// —— 判定段落角色 ——
-function GW_GetRole(para) {
+// —— 是否落款日期（支持"2026年12月15日""2026年10月"及中文数字日期）——
+function GW_IsDate(s) {
+  if (!s || s.length > GW_RULES.headMaxLen) return false;
+  return GW_RULES.datePattern.test(s.trim());
+}
+
+// —— 是否带标题序号（一、/（一）/1.），用于排除误判大标题 ——
+function GW_HasSeqPrefix(s) {
+  var r = GW_RULES;
+  var i = s.indexOf(r.h1Sep);
+  if (i > 0 && GW_AllIn(s.slice(0, i), r.cnPool)) return true;
+  if (r.parenL.indexOf(s.charAt(0)) >= 0) return true;
+  if (/^\d/.test(s) && s.length > 1 && r.h3Seps.indexOf(s.charAt(1)) >= 0) return true;
+  return false;
+}
+
+// —— 判定段落角色（isFirst：是否为文档首个非空段）——
+function GW_GetRole(para, isFirst) {
   var s = GW_CleanText(para.Range.Text).trim();
   if (!s) return ROLE.EMPTY;
   var r = GW_RULES;
+
+  // 落款日期（先判，避免"2026年10月"这类短日期被误当标题）
+  if (GW_IsDate(s)) return ROLE.SIGN_DATE;
+
+  // 主标题：
+  //   ① 文档首个非空段：无序号、无句末标点、非主送机关、长度≤titleMaxLen → 大标题
+  //      （真实公文标题常是"两端对齐+首行缩进"而非居中，不能只靠居中判断）
+  //   ② 居中且较短（兼容多标题/文内标题）
+  var titleLike = s.length <= r.titleMaxLen
+      && !/[。；;]/.test(s)
+      && !/[：:]$/.test(s)
+      && !GW_HasSeqPrefix(s);
+  if (titleLike) {
+    if (isFirst) return ROLE.TITLE;
+    var al = -1;
+    try { al = para.Format.Alignment; } catch (e0) { /* 读不到对齐则跳过后备判断 */ }
+    if (al === wdAlignParagraphCenter && s.length <= r.headMaxLen) return ROLE.TITLE;
+  }
 
   // 一级标题：中文数字 + 、
   // 注意：VBA 的 InStr 从 1 计数，JS 的 indexOf 从 0 计数，
@@ -58,39 +92,117 @@ function GW_GetRole(para) {
   // 附件说明
   if (s.slice(0, r.attachKey.length) === r.attachKey) return ROLE.ATTACH;
 
-  // 落款日期
-  if (s.length <= r.headMaxLen && r.datePattern.test(s)) return ROLE.SIGN;
-
-  // 主标题：居中且较短、无编号
-  try {
-    if (para.Format.Alignment === wdAlignParagraphCenter && s.length <= r.headMaxLen) {
-      return ROLE.TITLE;
-    }
-  } catch (e) { /* 对齐读取失败则跳过 */ }
-
   return ROLE.BODY;
 }
 
-// —— 给一个 Range 套用字体 ——
+// ============================================================
+// 上下文识别：段落角色数组（含落款署名）+ 落款软回车拆分
+// ============================================================
+
+// —— 统一识别所有段落角色（allowFirstTitle：首个非空段可按标题识别）——
+function GW_ComputeRoles(paras, allowFirstTitle) {
+  var roles = [];
+  var firstSeen = false;
+  for (var i = 1; i <= paras.Count; i++) {
+    var role;
+    try {
+      role = GW_GetRole(paras.Item(i), allowFirstTitle && !firstSeen);
+    } catch (e) { role = ROLE.BODY; }
+    if (role !== ROLE.EMPTY) firstSeen = true;
+    roles.push(role);
+  }
+  // 落款署名：日期段之前的最近非空段（短、无句末/逗号标点、非序号标题）
+  for (var k = 0; k < roles.length; k++) {
+    if (roles[k] !== ROLE.SIGN_DATE) continue;
+    var j = k - 1;
+    while (j >= 0 && roles[j] === ROLE.EMPTY) j--;
+    if (j >= 0 && roles[j] === ROLE.BODY) {
+      var t = GW_CleanText(paras.Item(j + 1).Range.Text).trim();
+      if (t.length <= GW_RULES.signMaxLen && !/[。；;，,：:]/.test(t)) {
+        roles[j] = ROLE.SIGN_NAME;
+      }
+    }
+  }
+  return roles;
+}
+
+// —— 把"署名 + 软回车 + 日期"的落款段拆成两段（段落才能分别右空2字/4字）——
+function GW_SplitSoftSigns(doc) {
+  var guard = 0;
+  while (guard++ < 20) {
+    var changed = false;
+    var paras = doc.Paragraphs;
+    for (var i = 1; i <= paras.Count; i++) {
+      var para = paras.Item(i);
+      var raw = para.Range.Text || '';
+      if (raw.indexOf('\x0b') < 0) continue;
+      var segs = raw.split('\x0b');
+      if (segs.length !== 2) continue;
+      var a = GW_CleanText(segs[0]).trim();
+      var b = GW_CleanText(segs[1]).trim();
+      if (!GW_IsDate(b)) continue;
+      if (!a || a.length > GW_RULES.signMaxLen) continue;
+      if (/[。；;]/.test(a) || GW_HasSeqPrefix(a)) continue;
+      try {
+        // 软回车替换为段落分隔符：拆成"署名段 + 日期段"
+        para.Range.Text = a + '\r' + b + '\r';
+        changed = true;
+      } catch (e) {
+        GW_LogError('落款拆分（第 ' + i + ' 段）', e);
+      }
+      break;
+    }
+    if (!changed) break;
+  }
+}
+
+// —— 给一个 Range 套用字体（逐项容错：单个属性失败不中断后续字号/对齐设置）——
 function GW_SetFont(range, nameFarEast, size, bold, color) {
   var f = range.Font;
-  f.NameFarEast = nameFarEast;
-  f.Name = GW_CONFIG.fontAscii;
-  f.NameAscii = GW_CONFIG.fontAscii;
-  f.Size = size;
-  if (bold != null) f.Bold = bold ? msoTrue : msoFalse;
-  if (color != null) f.Color = color;
+  try { f.NameFarEast = nameFarEast; } catch (e1) { /* 字体名不可用，不中断 */ }
+  try { f.Name = GW_CONFIG.fontAscii; } catch (e2) { /* 忽略 */ }
+  try { f.NameAscii = GW_CONFIG.fontAscii; } catch (e3) { /* 忽略 */ }
+  try { f.Size = size; } catch (e4) { /* 忽略 */ }
+  if (bold != null) { try { f.Bold = bold ? msoTrue : msoFalse; } catch (e5) { /* 忽略 */ } }
+  if (color != null) { try { f.Color = color; } catch (e6) { /* 忽略 */ } }
+}
+
+// —— 选标题字体：优先配置的"方正小标宋简体"，本机缺失时按候选回退 ——
+var __gwTitleFontCache = null;
+function GW_PickTitleFont() {
+  if (__gwTitleFontCache) return __gwTitleFontCache;
+  var list = [GW_CONFIG.fontTitle].concat(GW_CONFIG.fontTitleFallbacks || []);
+  try {
+    var app = GW_GetApp();
+    var names = app.FontNames;
+    var installed = {};
+    for (var i = 1; i <= names.Count; i++) {
+      try { installed[String(names.Item(i))] = true; } catch (e1) { /* 忽略单项 */ }
+    }
+    for (var k = 0; k < list.length; k++) {
+      if (installed[list[k]]) { __gwTitleFontCache = list[k]; return list[k]; }
+    }
+  } catch (e2) { /* 无法枚举字体则用首选 */ }
+  __gwTitleFontCache = GW_CONFIG.fontTitle;
+  return __gwTitleFontCache;
+}
+
+// —— 右缩进（按三号字宽折算磅值：2字=32磅、4字=64磅）——
+// 注意：WPS 的 CharacterUnitRightIndent 按默认五号字(11磅)折算，三号正文下会偏小，故直接设磅值。
+function GW_SetRightChars(pf, chars) {
+  try { pf.RightIndent = GW_CONFIG.sizeBody * chars; return; } catch (e) { /* 降级字符单位 */ }
+  try { pf.CharacterUnitRightIndent = chars; } catch (e2) { /* 忽略 */ }
 }
 
 // —— 给一个段落套用角色格式 ——
-function GW_ApplyRole(para, role) {
+function GW_ApplyRole(para, role, prevRole) {
   var range = para.Range;
   var pf = para.Format;
   var c = GW_CONFIG;
 
   switch (role) {
     case ROLE.TITLE:
-      GW_SetFont(range, c.fontTitle, c.sizeTitle, false, null);
+      GW_SetFont(range, GW_PickTitleFont(), c.sizeTitle, false, null);
       pf.Alignment = wdAlignParagraphCenter;
       pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineTitle;
       pf.FirstLineIndent = 0;
@@ -125,11 +237,21 @@ function GW_ApplyRole(para, role) {
       pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
       pf.FirstLineIndent = 0;
       break;
-    case ROLE.SIGN:
+    case ROLE.SIGN_NAME:
+      // 发文机关署名：右对齐、右空二字（GB/T 9704 7.3.5）
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphRight;
       pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
       pf.FirstLineIndent = 0;
+      GW_SetRightChars(pf, 2);
+      break;
+    case ROLE.SIGN_DATE:
+      // 成文日期：右对齐、右空四字
+      GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
+      pf.Alignment = wdAlignParagraphRight;
+      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      pf.FirstLineIndent = 0;
+      GW_SetRightChars(pf, 4);
       break;
     case ROLE.BODY:
     default:
@@ -137,10 +259,14 @@ function GW_ApplyRole(para, role) {
       pf.Alignment = wdAlignParagraphJustify;
       pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
       try { pf.CharacterUnitFirstLineIndent = c.firstLineChars; }
-      catch (e) { pf.FirstLineIndent = GW_Cm(GW_GetApp(), 0.74) * c.firstLineChars; }
+      catch (e) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
   }
-  try { pf.SpaceBefore = 0; pf.SpaceAfter = 0; } catch (e2) { /* 忽略 */ }
+  // 落款与正文之间空一行（用段前距实现；前一段已是空段则不重复空）
+  try {
+    pf.SpaceBefore = (role === ROLE.SIGN_NAME && prevRole && prevRole !== ROLE.EMPTY) ? c.lineBody : 0;
+    pf.SpaceAfter = 0;
+  } catch (e2) { /* 忽略 */ }
 }
 
 // —— 设置页面（每节）——
@@ -167,13 +293,14 @@ function GW_FormatAll() {
   var cnt = 0;
   try {
     GW_SetupPage(doc);
+    GW_SplitSoftSigns(doc);
     var paras = doc.Paragraphs;
+    var roles = GW_ComputeRoles(paras, true);
     for (var i = 1; i <= paras.Count; i++) {
       try {
-        var para = paras.Item(i);
-        var role = GW_GetRole(para);
-        if (role === ROLE.EMPTY) continue;
-        GW_ApplyRole(para, role);
+        var role = roles[i - 1];
+        if (!role || role === ROLE.EMPTY) continue;
+        GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
         cnt++;
       } catch (e) { GW_LogError('第 ' + i + ' 段', e); }
     }
@@ -202,12 +329,12 @@ function GW_QuickFormat() {
     }
     start = sel.Start; end = sel.End;
     var paras = sel.Paragraphs;
+    var roles = GW_ComputeRoles(paras, false);
     for (var i = 1; i <= paras.Count; i++) {
       try {
-        var para = paras.Item(i);
-        var role = GW_GetRole(para);
-        if (role === ROLE.EMPTY) continue;
-        GW_ApplyRole(para, role);
+        var role = roles[i - 1];
+        if (!role || role === ROLE.EMPTY) continue;
+        GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
         cnt++;
       } catch (e) { GW_LogError('选中第 ' + i + ' 段', e); }
     }
