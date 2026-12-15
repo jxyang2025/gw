@@ -18,4 +18,6 @@ VBA 脚本可以实现自动排版等复杂的且个性化的操作.
 
 本插件完全免费，承诺不含任何恶意代码。
 
+同步说明：本仓库已同步上游 xkonglong/gw 源码（含 C# VSTO 工程与新增 VBA 脚本），遵循 upstream 的 [MIT 协议](MIT_License.md)。
+
 
