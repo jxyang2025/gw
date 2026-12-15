@@ -41,6 +41,17 @@ Function Q_AllIn(ByVal s As String, ByVal pool As String) As Boolean
 End Function
 
 ' 判定段落角色：title/h1/h2/h3/h4/attach/sign/body/empty
+' 判断带序号的段落是否为“真标题”：短（<=30字）且序号后无句号/分号
+' 实测依据：真标题如“一、主要工作”“（一）加强组织领导”均短且无句号；
+' 而“一、按照《…》要求，持续开展…”“（二）群防群治格局尚未形成。辖区…”等
+' 是带序号的正文条目（长 或 含句号），不能当标题套格式。
+Function Q_IsHeadingText(ByVal s As String) As Boolean
+    Q_IsHeadingText = False
+    If Len(s) > 30 Then Exit Function
+    If InStr(s, "。") > 0 Or InStr(s, "；") > 0 Or InStr(s, ";") > 0 Then Exit Function
+    Q_IsHeadingText = True
+End Function
+
 Function Q_GetRole(ByVal p As Paragraph) As String
     Dim s As String, c As String
     Dim i As Long
@@ -53,36 +64,36 @@ Function Q_GetRole(ByVal p As Paragraph) As String
         Exit Function
     End If
 
-    ' 一级标题：一、二、…… 十、
+    ' 一级标题：一、二、…… 十、（须短且无句号，否则按正文）
     i = InStr(s, "、")
     If i > 1 Then
         c = Left(s, i - 1)
-        If Q_AllIn(c, cn) Then
+        If Q_AllIn(c, cn) And Q_IsHeadingText(s) Then
             Q_GetRole = "h1"
             Exit Function
         End If
     End If
 
-    ' 二级/四级标题：（一） / （1）
+    ' 二级/四级标题：（一） / （1）（须短且无句号）
     If Left(s, 1) = "（" Or Left(s, 1) = "(" Then
         i = InStr(s, "）")
         If i = 0 Then i = InStr(s, ")")
         If i > 2 Then
             c = Mid(s, 2, i - 2)
-            If Q_AllIn(c, cn) Then
+            If Q_AllIn(c, cn) And Q_IsHeadingText(s) Then
                 Q_GetRole = "h2"
                 Exit Function
-            ElseIf IsNumeric(c) Then
+            ElseIf IsNumeric(c) And Q_IsHeadingText(s) Then
                 Q_GetRole = "h4"
                 Exit Function
             End If
         End If
     End If
 
-    ' 三级标题：1. / 1． / 1、
+    ' 三级标题：1. / 1． / 1、（须短且无句号）
     If IsNumeric(Left(s, 1)) Then
         c = Mid(s, 2, 1)
-        If c = "." Or c = "．" Or c = "、" Then
+        If (c = "." Or c = "．" Or c = "、") And Q_IsHeadingText(s) Then
             Q_GetRole = "h3"
             Exit Function
         End If

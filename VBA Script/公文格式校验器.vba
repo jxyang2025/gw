@@ -25,7 +25,16 @@ Private Const C_BODY_LINE As Double = 28
 Private Const C_BODY_FONT As String = "仿宋_GB2312"
 Private Const C_MAX_PER_TYPE As Integer = 5
 
+' 判断一段编号文本是否“真标题”：短且序号后无句号/分号
+Function V_IsHeadingText(ByVal s As String) As Boolean
+    V_IsHeadingText = False
+    If Len(s) > 30 Then Exit Function
+    If InStr(s, "。") > 0 Or InStr(s, "；") > 0 Or InStr(s, ";") > 0 Then Exit Function
+    V_IsHeadingText = True
+End Function
+
 ' 判断段落文本是否为标题/附件/落款等非正文（这些段落不检查正文缩进）
+' 注意：带序号但过长/含句号的段落是“带序号的正文”，应视为正文纳入检查
 Function V_IsNonBody(ByVal t As String) As Boolean
     Dim c As String
     Dim i As Long
@@ -38,18 +47,20 @@ Function V_IsNonBody(ByVal t As String) As Boolean
     i = InStr(t, "、")
     If i > 1 And i <= 4 Then
         c = Left(t, i - 1)
-        If InStr("一二三四五六七八九十百", Left(c, 1)) > 0 Then
+        If InStr("一二三四五六七八九十百", Left(c, 1)) > 0 And V_IsHeadingText(t) Then
             V_IsNonBody = True
             Exit Function
         End If
     End If
     If Left(t, 1) = "（" Or Left(t, 1) = "(" Then
-        V_IsNonBody = True
-        Exit Function
+        If V_IsHeadingText(t) Then
+            V_IsNonBody = True
+            Exit Function
+        End If
     End If
     If IsNumeric(Left(t, 1)) Then
         c = Mid(t, 2, 1)
-        If c = "." Or c = "．" Or c = "、" Then
+        If (c = "." Or c = "．" Or c = "、") And V_IsHeadingText(t) Then
             V_IsNonBody = True
             Exit Function
         End If
