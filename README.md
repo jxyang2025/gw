@@ -40,7 +40,8 @@ VBA 脚本可以实现自动排版等复杂的且个性化的操作.
 - 4 个按钮：一键排版 / 选中快排 / 格式校验 / 恢复黑色
 - 国标参数与识别规则与 VBA 版一致，集中在 `WPSJS/js/config.js` 可调
 - 全程 try/catch/finally，从设计上杜绝"全文变蓝"事故
-- 结构：`ribbon.xml` + `main.js` + `js/`（util/config/format/ribbon）+ `images/`；**不带 index.html**——WPS 启动时会按官方规范自动生成它来引入 main.js
+- 结构：`ribbon.xml` + **`js/main.js`**（入口，WPS 自动生成的 index.html 引用的就是它；根目录再放一份 `main.js` 兼容旧版）+ `js/util|config|format|ribbon.js` + `images/`；**不带 index.html**（WPS 启动时自动生成并引入 `js/main.js`）
+- ⚠️ 真机实测坑：如果 `js/main.js` 缺失（只放在根目录），WPS 能正常显示选项卡/按钮但**点击毫无反应**——因为脚本根本没被加载。已真机验证 12.1.0.21915 自动生成的 index 写的是 `src='js/main.js'`。
 
 详见 [WPSJS 使用说明](WPSJS/使用说明.md)。
 
