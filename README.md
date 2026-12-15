@@ -44,5 +44,16 @@ VBA 脚本可以实现自动排版等复杂的且个性化的操作.
 
 详见 [WPSJS 使用说明](WPSJS/使用说明.md)。
 
+### 📦 现成发行包（发给同事用这个）
+
+**[releases/公文排版助手_WPSJS版_v1.0.zip](releases/公文排版助手_WPSJS版_v1.0.zip)** —— 解压即用，同事不用装 Node、不用敲命令：
+
+1. 解压，进 `jsaddons/` 把 `gw_gongwen_1.0.0` 文件夹整个拷到 `%APPDATA%\kingsoft\wps\jsaddons\`
+2. 重启 WPS 文字，功能区出现「公文排版」选项卡
+
+包内 `①先看我_安装说明.md` 有图文步骤。想二次打包运行 `python WPSJS/build_release.py`（产物在仓库根目录）。
+
+> 发行包由 `WPSJS/build_release.py` 生成，源码改动后重跑该脚本即可刷新。
+
 
 
