@@ -30,7 +30,9 @@ function GW_ControlId() {
 function GW_OpenAddonDialog(page, title, w, h) {
   var app = GW_GetApp();
   if (!app) { alert('无法连接 WPS，请重试。'); return; }
-  var CDN = 'https://cdn.jsdelivr.net/gh/jxyang2025/gw@main/WPSJS/';
+  // 必须用返回 text/html 的托管源：jsDelivr 对 .html 返回 text/plain，弹窗会显示源码文本。
+  // GitHub Pages 返回正确的 text/html，弹窗才能渲染成页面。
+  var CDN = 'https://jxyang2025.github.io/gw/WPSJS/';
   var u = CDN + page;
   var dir = GW_AddonDirPath();
   if (dir) u += '?dir=' + encodeURIComponent(dir);
