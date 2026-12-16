@@ -449,12 +449,14 @@ function GW_SetupPage(doc) {
 // ============================================================
 
 // —— 给一个页脚写入 "— {PAGE} —" 并套用对齐/缩进/字体 ——
-// v15 修复：真机截图页码变成 "— - 1 - —"——中间混进了 "- 1 -"（WPS 公文页码/思享等
-// 外部工具插入的页码样式）。它藏在页脚的浮动文本框(Shape)里，只给 Range.Text 赋值清不掉，
-// 与我们重建的 "— 1 —" 叠加。重建前先彻底清空：文字/域 + 页脚内全部浮动形状；
-// 重建后再强制 PageNumbers.NumberStyle=阿拉伯数字，防止"带划线数字"样式(57)把 PAGE 域
-// 渲染成 "- 1 -"。
+// v16 根因修复（COM 隔离实验证实）：PAGE 域渲染成 "- 1 -" 的元凶是【页脚级
+// PageNumbers.NumberStyle=57（带划线数字）】——外部公文工具污染过文档页脚。
+// 该属性即使 PageNumbers.Count=0 依然生效；v15 用 "Count>0 才设置" 的守卫，
+// 而手写域时 Count 恒为 0，修复从未执行（实验：复现 '— - 1 - —'，无条件
+// 设 0 后恢复 '— 1 —'）。修复：本函数第一件事就是无条件 NumberStyle=0。
 function GW_BuildFooter(ft, isOdd, cfg) {
+  // ⓪ 无条件把页码样式设回阿拉伯数字（不管 PageNumbers.Count 是多少）
+  try { ft.PageNumbers.NumberStyle = 0; } catch (eNS) { /* 忽略 */ }
   // ① 彻底清空旧页脚
   try { ft.Range.Text = ''; } catch (e0) { /* 忽略 */ }
   try {
@@ -480,19 +482,25 @@ function GW_BuildFooter(ft, isOdd, cfg) {
     // Text 传空串：WPS 会自动生成 " PAGE "（传非空会拼成 " PAGE  TEXT "）
     fr.Fields.Add(fr, wdFieldPage, '', false);
   } catch (e) {
-    // 降级：清空后用 PageNumbers.Add 生成页码数字域（无前后一字线）
+    // 降级：用 PageNumbers.Add 生成页码域，再在域前后补一字线（避免裸数字）
     GW_LogError('写入页码域（' + (isOdd ? '单页' : '双页') + '）', e);
     try {
       ft.Range.Text = '';
       var pns = ft.PageNumbers;
       try { pns.NumberStyle = 0; } catch (e1) { /* 阿拉伯数字 */ }
       pns.Add(isOdd ? wdAlignPageNumberRight : wdAlignPageNumberLeft, true);
+      // 在生成的页码域前后补一字线
+      try {
+        var fldPg = ft.Range.Fields.Item(1);
+        fldPg.Result.InsertBefore(dash + ' ');
+        fldPg.Result.InsertAfter(' ' + dash);
+      } catch (eP) { /* 一字线补写失败时仍有页码数字可用 */ }
     } catch (e2) { GW_LogError('降级插入页码', e2); }
   }
-  // ② v15：强制页码样式为阿拉伯数字（0），防"带划线数字"(57) 把页码渲染成 "- 1 -"
+  // ② v16：无条件强制页码样式为阿拉伯数字（0），双保险
   try {
     var pnsF = ft.PageNumbers;
-    if (pnsF && pnsF.Count > 0) { try { pnsF.NumberStyle = 0; } catch (eN1) { /* 忽略 */ } }
+    pnsF.NumberStyle = 0;
   } catch (eN) { /* 忽略 */ }
   // 字体：宋体四号、自动黑色
   try {
@@ -533,6 +541,11 @@ function GW_SetupPageNumbers(doc) {
       try { ps.FooterDistance = GW_Cm(app, cfg.footerDistanceCm != null ? cfg.footerDistanceCm : 2.46); } catch (e0) { /* 忽略 */ }
       try { ps.OddAndEvenPagesHeaderFooter = true; } catch (e1) { /* 忽略 */ }
       try { ps.DifferentFirstPageHeaderFooter = !!cfg.skipFirstPage; } catch (e2) { /* 忽略 */ }
+      // v16 保险：三类页脚（奇/首/偶）全部无条件把页码样式设回阿拉伯数字，
+      // 防止外部工具遗留的 NumberStyle=57（带划线数字）把 PAGE 域渲染成 "- 1 -"
+      for (var fk = 1; fk <= 3; fk++) {
+        try { sec.Footers.Item(fk).PageNumbers.NumberStyle = 0; } catch (eNS) { /* 忽略 */ }
+      }
       // 奇偶页页脚：Item(1)=奇数页（单页），Item(3)=偶数页（双页）
       GW_BuildFooter(sec.Footers.Item(wdHeaderFooterPrimary), true, cfg);
       GW_BuildFooter(sec.Footers.Item(wdHeaderFooterEvenPages), false, cfg);

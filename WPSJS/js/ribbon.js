@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v13-纯代码重画套红引擎）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v13-纯代码重画套红】\n已弃用"打开模板复制红头"方案：16个模板的全部版式参数已提取内置，一键套红按参数表纯代码重画——无模板文件依赖、无 Shape 残留，重复点击只保留一组红头。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v16-页码根因修复）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v16】\n修复页码显示为"— - 1 - —"的根因：外部工具把页脚页码样式设成了"带划线数字"，v15 的修复条件永远不满足、从未生效；v16 无条件把三类页脚（奇数/首页/偶数）页码样式设回阿拉伯数字，并已通过 COM 真机实验复现与验证。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
