@@ -106,3 +106,137 @@ window.OnAction       = OnAction;
 window.GetImage       = GetImage;
 window.OnGetEnabled   = OnGetEnabled;
 window.OnGetVisible   = OnGetVisible;
+
+/* ============================================================
+ * 【内联】一键套红引擎（模仿思享）
+ * 说明：WPS 会缓存加载项的 main.js，新增的 js/redhead.js 不会被加载。
+ * 故把套红所需全部函数内联进本文件（本文件确定会被 WPS 加载）。
+ * 完全自包含：路径/数据读写/默认模板都在这里，不依赖其它文件的新增函数。
+ * ============================================================ */
+var GW_SR_LS = 'gw_redhead';
+function GW_SR_Norm(d) {
+  d = String(d == null ? '' : d).replace(/\\/g, '/').replace(/^\/([A-Za-z]:)/, '$1');
+  if (d && !/\/$/.test(d)) d += '/';
+  return d;
+}
+function GW_SR_Dir() {
+  try { if (typeof location !== 'undefined' && location.search) {
+    var m = String(location.search).match(/[?&]dir=([^&]+)/);
+    if (m) return GW_SR_Norm(decodeURIComponent(m[1]));
+  } } catch (e) {}
+  try { if (typeof location !== 'undefined' && /^file:\/\//i.test(location.href||'')) {
+    var p = decodeURIComponent(String(location.href).replace(/^file:\/\//i,'').replace(/[?#].*$/,''));
+    return GW_SR_Norm(p.replace(/[^/]*$/, ''));
+  } } catch (e2) {}
+  return '';
+}
+function GW_SR_Path() { var d = GW_SR_Dir(); return d ? d + 'gw_redhead.json' : ''; }
+function GW_SR_Default() {
+  return { name:'下行文', organ:'某某市人民政府', docNo:'某府发〔2026〕8号', copyNo:'', secrecy:'无', urgent:'无',
+    organFont:'方正小标宋简体', organSize:48, organBold:false, organColor:'red', organScale:100, organSpacing:0,
+    organBefore:70, organAfter:22, organLine:48,
+    docNoFont:'仿宋_GB2312', docNoSize:16, docNoBefore:42, docNoAfter:8, docNoLine:28,
+    redLine:true, redLineWeight:3, redLineColor:'red', redLineWidthPct:100, blankBeforeTitle:2,
+    imprintOn:true, imprintFont:'仿宋_GB2312', imprintSize:14,
+    cc:'抄送：张三的单位，李四的单位，王二的单位。', issueOrgan:'某某市人民政府办公室',
+    issueDate:'2026年12月5日印发', romanDigits:false };
+}
+function GW_SR_Color(c) {
+  var s = String(c == null ? 'red' : c).toLowerCase();
+  return (s === 'black' || s === '黑色') ? 0 : 255;   // wdColorBlack=0 / wdColorRed=255(BGR)
+}
+function GW_SR_Read() {
+  var app = GW_GetApp();
+  if (app && app.FileSystem) {
+    var p = GW_SR_Path();
+    try {
+      var t = null;
+      if (typeof app.FileSystem.readFileString === 'function') t = app.FileSystem.readFileString(p);
+      else if (typeof app.FileSystem.readTextFile === 'function') t = app.FileSystem.readTextFile(p);
+      if (t) { var o = JSON.parse(t); if (o && o.templates && o.templates.length) return o; }
+    } catch (e) {}
+  }
+  try { var ls = window.localStorage && window.localStorage.getItem(GW_SR_LS); if (ls) {
+    var o2 = JSON.parse(ls); if (o2 && o2.templates && o2.templates.length) return o2;
+  } } catch (e3) {}
+  var d = GW_SR_Default(), u = GW_SR_Default(); u.name = '上行文'; u.docNo = '某府呈〔2026〕12号';
+  var b = GW_SR_Default(); b.name = '便函'; b.organ = '某某市人民政府办公室'; b.docNo = '某府办函〔2026〕5号'; b.imprintOn = false;
+  return { version:1, current:'下行文', templates:[d, u, b] };
+}
+function GW_CurrentRedhead() {
+  var st = GW_SR_Read();
+  for (var i = 0; i < st.templates.length; i++) if (st.templates[i].name === st.current) return st.templates[i];
+  return st.templates[0];
+}
+function GW_SR_InsertStart(doc, text) {
+  var rng = doc.Range(0, 0); rng.Text = text + '\r'; return doc.Paragraphs.Item(1);
+}
+function GW_SR_Append(doc, text) {
+  var r = doc.Range(doc.Content.End - 1, doc.Content.End - 1); r.Text = '\r' + text;
+  return doc.Paragraphs.Item(doc.Paragraphs.Count - 1);
+}
+function GW_SR_RedLine(para, t) {
+  try {
+    var b = para.Format.Borders; b.Enable(true);
+    var bot = b.Item(-3); bot.LineStyle = 1; bot.LineWidth = t.redLineWeight || 3; bot.Color = GW_SR_Color(t.redLineColor);
+  } catch (e) {
+    try { para.Range.Text = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
+          para.Range.Font.Color = 255; para.Range.Font.Size = 10; } catch (e2) {}
+  }
+}
+function GW_SR_Organ(para, t) {
+  var r = para.Range, pf = para.Format;
+  try { r.Font.NameFarEast = t.organFont || '方正小标宋简体'; } catch (e) {}
+  try { r.Font.Size = t.organSize || 48; } catch (e) {}
+  try { r.Font.Bold = t.organBold ? -1 : 0; } catch (e) {}
+  try { r.Font.Color = GW_SR_Color(t.organColor); } catch (e) {}
+  try { r.Font.Scaling = t.organScale || 100; } catch (e) {}
+  try { r.Font.Spacing = t.organSpacing || 0; } catch (e) {}
+  try { pf.Alignment = 1; } catch (e) {}                       // 居中
+  try { pf.SpaceBefore = t.organBefore || 70; } catch (e) {}
+  try { pf.SpaceAfter = t.organAfter || 22; } catch (e) {}
+  try { pf.LineSpacingRule = 4; pf.LineSpacing = t.organLine || 48; } catch (e) {}  // 固定行距
+}
+function GW_SR_DocNo(para, t) {
+  var r = para.Range, pf = para.Format;
+  try { r.Font.NameFarEast = t.docNoFont || '仿宋_GB2312'; } catch (e) {}
+  try { r.Font.Size = t.docNoSize || 16; } catch (e) {}
+  try { pf.Alignment = 1; } catch (e) {}
+  try { pf.SpaceBefore = t.docNoBefore || 42; } catch (e) {}
+  try { pf.SpaceAfter = t.docNoAfter || 8; } catch (e) {}
+  try { pf.LineSpacingRule = 4; pf.LineSpacing = t.docNoLine || 28; } catch (e) {}
+}
+function GW_SR_Imprint(para, t) {
+  var r = para.Range, pf = para.Format;
+  try { r.Font.NameFarEast = t.imprintFont || '仿宋_GB2312'; } catch (e) {}
+  try { r.Font.Size = t.imprintSize || 14; } catch (e) {}
+  try { pf.LineSpacingRule = 4; pf.LineSpacing = 28; } catch (e) {}
+}
+function GW_ApplyRedhead() {
+  var app = GW_GetApp();
+  var doc = (typeof GW_GetDoc === 'function') ? GW_GetDoc() : (app ? app.ActiveDocument : null);
+  if (!app || !doc) { alert('请先打开要套红的公文文档。'); return; }
+  var t = GW_CurrentRedhead();
+  if (!t) { alert('没有可用的套红模板，请先在「套红设置」里新增。'); return; }
+  try {
+    var first = String(doc.Paragraphs.Item(1).Range.Text).replace(/[\r\n\x07]/g, '');
+    if (first === (t.organ || '')) { alert('本文档看起来已经套红过了。如需重来，请先删掉开头红头区。'); return; }
+  } catch (e0) {}
+  try {
+    if (t.imprintOn) {
+      if (t.cc) GW_SR_Append(doc, t.cc);
+      if (t.issueOrgan) GW_SR_Append(doc, t.issueOrgan);
+      if (t.issueDate) GW_SR_Append(doc, t.issueDate);
+      var n = doc.Paragraphs.Count;
+      for (var i = Math.max(1, n - 2); i <= n; i++) { try { GW_SR_Imprint(doc.Paragraphs.Item(i), t); } catch (e2) {} }
+    }
+    var blank = Math.max(0, parseInt(t.blankBeforeTitle, 10) || 0);
+    for (var b = 0; b < blank; b++) GW_SR_InsertStart(doc, '');
+    if (t.redLine !== false) { var pL = GW_SR_InsertStart(doc, ''); GW_SR_RedLine(pL, t); }
+    var pNo = GW_SR_InsertStart(doc, t.docNo || ''); GW_SR_DocNo(pNo, t);
+    var pOrg = GW_SR_InsertStart(doc, t.organ || ''); GW_SR_Organ(pOrg, t);
+    if (t.urgent && t.urgent !== '无') GW_SR_InsertStart(doc, t.urgent);
+    if (t.secrecy && t.secrecy !== '无') GW_SR_InsertStart(doc, t.secrecy);
+    if (t.copyNo) GW_SR_InsertStart(doc, '份号 ' + t.copyNo);
+  } catch (e) { alert('一键套红出错：' + (e && e.message ? e.message : e)); }
+}
