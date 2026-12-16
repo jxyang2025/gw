@@ -148,13 +148,20 @@ function GW_SR_Color(c) {
 function GW_SR_Read() {
   var app = GW_GetApp();
   if (app && app.FileSystem) {
-    var p = GW_SR_Path();
-    try {
-      var t = null;
-      if (typeof app.FileSystem.readFileString === 'function') t = app.FileSystem.readFileString(p);
-      else if (typeof app.FileSystem.readTextFile === 'function') t = app.FileSystem.readTextFile(p);
-      if (t) { var o = JSON.parse(t); if (o && o.templates && o.templates.length) return o; }
-    } catch (e) {}
+    // 多候选读取：?dir=推导路径 + 已知本机绝对路径（弹窗与主加载项目录一致）
+    var paths = [];
+    var p0 = GW_SR_Path(); if (p0) paths.push(p0);
+    paths.push('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json');
+    var rmethods = ['readFileString', 'readTextFile', 'readFileAsText'].concat(['readFileString', 'readTextFile']);
+    for (var pi = 0; pi < paths.length; pi++) {
+      for (var ri = 0; ri < rmethods.length; ri++) {
+        try {
+          if (typeof app.FileSystem[rmethods[ri]] !== 'function') continue;
+          var t = app.FileSystem[rmethods[ri]](paths[pi]);
+          if (t) { var o = JSON.parse(t); if (o && o.templates && o.templates.length) return o; }
+        } catch (e) {}
+      }
+    }
   }
   try { var ls = window.localStorage && window.localStorage.getItem(GW_SR_LS); if (ls) {
     var o2 = JSON.parse(ls); if (o2 && o2.templates && o2.templates.length) return o2;

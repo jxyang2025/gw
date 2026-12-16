@@ -149,9 +149,41 @@ function rhBind() {
     rhFlushForm();
     var t = rhFind(RH_SEL);
     if (t && t.name !== RH_SEL) t.name = RH_SEL;
-    var ok = GW_SaveRedheads(RH);
-    rhDbg((ok ? '已保存' : '已存到浏览器（文件写入失败，可能未传目录）') + '：' + GW_RedheadPath());
-    try { window.close(); } catch (e) {}
+    var json = JSON.stringify(RH, null, 1);
+    var app = GW_GetApp();
+    var log = [];
+    var okPaths = [];
+    // 候选目录：?dir= 传入的 + 已知本机绝对路径兜底（避免弹窗拿不到 dir 时写不进去）
+    var dirs = [];
+    try { var d = GW_AddonDirPath(); if (d) dirs.push(d); } catch (e) {}
+    dirs.push('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/');
+    var uniq = {}; dirs = dirs.filter(function (x) { if (uniq[x]) return false; uniq[x] = 1; return true; });
+    // 写方法名候选
+    var methods = ['writeFileString', 'writeTextFile', 'writeFileAsText', 'writeFile'];
+    if (!app) log.push('Application 未取得');
+    else if (!app.FileSystem) log.push('FileSystem 对象不可用');
+    else {
+      for (var i = 0; i < dirs.length; i++) {
+        var path = dirs[i] + 'gw_redhead.json';
+        for (var j = 0; j < methods.length; j++) {
+          try {
+            if (typeof app.FileSystem[methods[j]] === 'function') {
+              app.FileSystem[methods[j]](path, json);
+              okPaths.push(path + ' [' + methods[j] + ']');
+              break;
+            }
+          } catch (e2) { log.push(path + ' ' + methods[j] + ' 失败：' + e2.message); }
+        }
+      }
+    }
+    // localStorage 兜底
+    try { if (window.localStorage) window.localStorage.setItem('gw_redhead', json); } catch (e3) {}
+    var msg = okPaths.length
+      ? ('✅ 已保存到：\n' + okPaths.join('\n'))
+      : ('❌ 文件写入失败。诊断：\n' + log.join('\n') + '\n目录：' + dirs.join(' | '));
+    rhDbg(msg);
+    alert(msg);
+    if (okPaths.length) { try { window.close(); } catch (e4) {} }
   });
   rh$('btnCancel').addEventListener('click', function () {
     try { window.close(); } catch (e) {}
