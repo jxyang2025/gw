@@ -39,7 +39,8 @@ var wdWithInTable          = 12;        // Range.Information 参数：是否位�
 var wdCollapseEnd          = 0;
 var wdCollapseStart        = 1;
 var wdAlignPageNumberLeft  = 0;
-var wdAlignPageNumberRight = 1;
+var wdAlignPageNumberCenter= 1;
+var wdAlignPageNumberRight = 2;   // v15 修正：Word 枚举 Left=0/Center=1/Right=2，原值 1 实为居中
 
 // —— 取得 Application / ActiveDocument ——
 // WPS 客户端 JSAPI 的标准全局对象是 Application，优先用它。

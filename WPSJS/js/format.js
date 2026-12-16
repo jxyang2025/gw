@@ -449,7 +449,21 @@ function GW_SetupPage(doc) {
 // ============================================================
 
 // —— 给一个页脚写入 "— {PAGE} —" 并套用对齐/缩进/字体 ——
+// v15 修复：真机截图页码变成 "— - 1 - —"——中间混进了 "- 1 -"（WPS 公文页码/思享等
+// 外部工具插入的页码样式）。它藏在页脚的浮动文本框(Shape)里，只给 Range.Text 赋值清不掉，
+// 与我们重建的 "— 1 —" 叠加。重建前先彻底清空：文字/域 + 页脚内全部浮动形状；
+// 重建后再强制 PageNumbers.NumberStyle=阿拉伯数字，防止"带划线数字"样式(57)把 PAGE 域
+// 渲染成 "- 1 -"。
 function GW_BuildFooter(ft, isOdd, cfg) {
+  // ① 彻底清空旧页脚
+  try { ft.Range.Text = ''; } catch (e0) { /* 忽略 */ }
+  try {
+    if (ft.Shapes) {
+      for (var s = ft.Shapes.Count; s >= 1; s--) {
+        try { ft.Shapes.Item(s).Delete(); } catch (eS) { /* 忽略 */ }
+      }
+    }
+  } catch (eSh) { /* 部分版本 HeaderFooter 无 Shapes */ }
   var fontName = cfg.font || '宋体';
   var size = cfg.size || 14;
   var dash = cfg.dash || '—';
@@ -475,6 +489,11 @@ function GW_BuildFooter(ft, isOdd, cfg) {
       pns.Add(isOdd ? wdAlignPageNumberRight : wdAlignPageNumberLeft, true);
     } catch (e2) { GW_LogError('降级插入页码', e2); }
   }
+  // ② v15：强制页码样式为阿拉伯数字（0），防"带划线数字"(57) 把页码渲染成 "- 1 -"
+  try {
+    var pnsF = ft.PageNumbers;
+    if (pnsF && pnsF.Count > 0) { try { pnsF.NumberStyle = 0; } catch (eN1) { /* 忽略 */ } }
+  } catch (eN) { /* 忽略 */ }
   // 字体：宋体四号、自动黑色
   try {
     var f = ft.Range.Font;
