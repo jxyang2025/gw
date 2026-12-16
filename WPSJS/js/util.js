@@ -236,3 +236,36 @@ function GW_CurrentProfile() {
   }
   return st.profiles[0];
 }
+
+/* ===== 一键套红：红头模板数据（gw_redhead.json） ===== */
+var GW_REDHEAD_LS_KEY = 'gw_redhead';
+function GW_RedheadPath() {
+  var dir = GW_AddonDirPath();
+  return dir ? dir + 'gw_redhead.json' : '';
+}
+function GW_LoadRedheads() {
+  var raw = GW_FSReadText(GW_RedheadPath());
+  if (!raw) {
+    try { raw = window.localStorage ? window.localStorage.getItem(GW_REDHEAD_LS_KEY) : null; } catch (e1) { raw = null; }
+  }
+  if (raw) {
+    try {
+      var obj = JSON.parse(raw);
+      if (obj && obj.templates && obj.templates.length) return obj;
+    } catch (e2) { /* 损坏则重建 */ }
+  }
+  return { version: 1, current: '下行文', templates: GW_CloneObj(GW_REDHEAD_PRESETS) };
+}
+function GW_SaveRedheads(obj) {
+  var text = JSON.stringify(obj, null, 1);
+  var ok = GW_FSWriteText(GW_RedheadPath(), text);
+  try { if (window.localStorage) window.localStorage.setItem(GW_REDHEAD_LS_KEY, text); } catch (e) { /* 忽略 */ }
+  return ok;
+}
+function GW_CurrentRedhead() {
+  var st = GW_LoadRedheads();
+  for (var i = 0; i < st.templates.length; i++) {
+    if (st.templates[i].name === st.current) return st.templates[i];
+  }
+  return st.templates[0];
+}

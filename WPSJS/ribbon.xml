@@ -29,6 +29,16 @@
                   getEnabled="OnGetEnabled" getVisible="OnGetVisible"
                   supertip="一键排版自定义参数设置：页边距/字体/排版模块开关，可按文种保存多套参数集"/>
         </group>
+        <group id="gwRedGroup" label="一键套红">
+          <button id="btnRedhead" label="一键套红" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="按当前红头模板一键生成红头：发文机关/发文字号/红线/版记"/>
+          <button id="btnRedSettings" label="套红设置" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="红头模板设置：发文机关/发文字号/红线/版记参数，模板新增复制删除"/>
+        </group>
       </tab>
     </tabs>
   </ribbon>

@@ -131,7 +131,7 @@ with open(os.path.join(SRC, "使用说明.md"), "rb") as f:
 files.append((PUBLISH_MD.encode("utf-8"), os.path.join(TOP, "③注册片段_publish.xml.txt")))
 
 # 加载项目录：不再打包 index.html（WPS 自动生成），只放 main.js/ribbon.xml/package.json + 设置对话框页 + js/ + images/
-for name in ["main.js", "ribbon.xml", "package.json", "settings.html", "newdoc.html"]:
+for name in ["main.js", "ribbon.xml", "package.json", "settings.html", "newdoc.html", "redhead.html"]:
     with open(os.path.join(SRC, name), "rb") as f:
         files.append((f.read(), os.path.join(TOP, "jsaddons", ADDON_DIR, name)))
 for sub in ["js", "images", "templates"]:

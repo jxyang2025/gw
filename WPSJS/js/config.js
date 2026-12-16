@@ -150,3 +150,56 @@ for (var _gwI = 0; _gwI < GW_SPECIES.length; _gwI++) {
   if (_gwName === '会议纪要') continue;
   GW_PRESETS.push({ name: _gwName, builtin: true, template: GW_TEMPLATE_DIR + _gwName + '.dotx', config: GW_DefaultProfileConfig() });
 }
+
+/* ============================================================
+ * 一键套红 —— 红头模板默认参数（模仿思享"红头模板设置"）
+ * 存 gw_redhead.json，与 gw_profiles.json 并列，格式：
+ *   { version, current, templates:[{name, organ, docNo, ...}] }
+ * ============================================================ */
+function GW_DefaultRedhead() {
+  return {
+    name: '下行文',
+    // 版头文字
+    organ: '某某市人民政府',        // 发文机关（红头大字）
+    docNo: '某府发〔2026〕8号',      // 发文字号
+    copyNo: '',                     // 份号（左空，留空不排）
+    secrecy: '无',                  // 密级：无/秘密/机密/绝密
+    urgent: '无',                   // 紧急程度：无/特急/加急
+    // 发文机关（红头）参数
+    organFont: '方正小标宋简体',
+    organSize: 48,                  // 思享实测 48 磅（二号大字按宽度自适应）
+    organBold: false,
+    organColor: 'red',              // red/black
+    organScale: 100,                // 字符缩放比例 %
+    organSpacing: 0,                // 字间距
+    organBefore: 70,                // 段前磅
+    organAfter: 22,                 // 段后磅
+    organLine: 48,                  // 行距磅
+    // 发文字号参数
+    docNoFont: '仿宋_GB2312',
+    docNoSize: 16,
+    docNoBefore: 42,
+    docNoAfter: 8,
+    docNoLine: 28,
+    // 红线参数
+    redLine: true,                  // 是否画分隔红线
+    redLineWeight: 3,               // 粗细（磅，思享默认3）
+    redLineColor: 'red',
+    redLineWidthPct: 100,           // 线宽比例 %
+    blankBeforeTitle: 2,            // 红线到标题空行数
+    // 版记
+    imprintOn: true,
+    imprintFont: '仿宋_GB2312',
+    imprintSize: 14,                // 四号
+    cc: '抄送：张三的单位，李四的单位，王二的单位。',
+    issueOrgan: '某某市人民政府办公室',
+    issueDate: '2026年12月5日印发',
+    // 附加
+    romanDigits: false              // 数字用 Times New Roman
+  };
+}
+var GW_REDHEAD_PRESETS = [
+  GW_DefaultRedhead(),
+  (function () { var t = GW_DefaultRedhead(); t.name = '上行文'; t.organ = '某某市人民政府'; t.docNo = '某府呈〔2026〕12号'; return t; })(),
+  (function () { var t = GW_DefaultRedhead(); t.name = '便函'; t.organ = '某某市人民政府办公室'; t.docNo = '某府办函〔2026〕5号'; t.imprintOn = false; return t; })()
+];

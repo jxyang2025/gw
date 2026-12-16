@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>套红模板设置</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font: 13px/1.55 "Microsoft YaHei", sans-serif; color: #333; background: #f5f6f8; }
+  #dbg { padding: 2px 12px; color: #999; font-size: 11px; }
+  .main { display: flex; height: calc(100vh - 62px); }
+  .side { width: 172px; background: #fff; border-right: 1px solid #e6e8ee; display: flex; flex-direction: column; }
+  .side h4 { font-size: 12px; color: #999; padding: 12px 14px 8px; font-weight: 600; }
+  .tpl-list { flex: 1; overflow: auto; }
+  .tpl { padding: 9px 16px; cursor: pointer; border-left: 3px solid transparent; }
+  .tpl:hover { background: #f6f8ff; }
+  .tpl.on { background: #eaf0ff; border-left-color: #2f54eb; color: #2f54eb; font-weight: 600; }
+  .side .grp { color: #bbb; font-size: 11px; padding: 8px 16px 4px; }
+  .content { flex: 1; overflow: auto; padding: 14px 18px; }
+  .content h3 { font-size: 15px; margin-bottom: 12px; color: #1a1a1a; }
+  .card { background: #fff; border: 1px solid #e6e8ee; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .card h5 { font-size: 13px; margin-bottom: 10px; padding-left: 8px; border-left: 3px solid #2f54eb; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .row > label { width: 96px; flex: none; color: #555; text-align: right; }
+  .row .ctl { flex: 1; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; height: 28px; padding: 0 8px; border: 1px solid #d9dde6; border-radius: 4px; font: inherit; background: #fff;
+  }
+  textarea { height: 46px; padding: 5px 8px; resize: vertical; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .chk { display: flex; align-items: center; gap: 6px; }
+  .chk input { width: auto; }
+  .hint { color: #999; font-size: 11px; margin-top: 3px; }
+  .foot { position: fixed; left: 0; right: 0; bottom: 0; height: 50px; background: #fff;
+          border-top: 1px solid #e6e8ee; display: flex; align-items: center; gap: 8px; padding: 0 18px; }
+  .foot .ops { display: flex; gap: 8px; }
+  .foot .spacer { flex: 1; }
+  .foot .stat { color: #999; font-size: 11px; margin-right: 8px; }
+  button { height: 30px; padding: 0 14px; border: 1px solid #d9dde6; background: #fff; border-radius: 4px;
+           cursor: pointer; font: inherit; color: #333; }
+  button:hover { border-color: #2f54eb; color: #2f54eb; }
+  button.primary { background: #2f54eb; color: #fff; border-color: #2f54eb; }
+  button.primary:hover { background: #1d3fc7; color: #fff; }
+  button.link { border: none; color: #2f54eb; padding: 0 6px; }
+  button.link:hover { text-decoration: underline; }
+  .foot { padding-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="dbg"></div>
+<div class="main">
+  <div class="side">
+    <h4>红头模板</h4>
+    <div class="tpl-list" id="tplList"></div>
+    <div class="grp">内置模板随插件分发</div>
+  </div>
+  <div class="content">
+    <h3>红头模板设置</h3>
+
+    <div class="card">
+      <h5>基础</h5>
+      <div class="grid2">
+        <div class="row"><label>模板名称</label><div class="ctl"><input type="text" id="name"></div></div>
+        <div class="row"><label>模板类型</label><div class="ctl"><select id="type"><option>参考模板</option><option>原件模板</option></select></div></div>
+        <div class="row"><label>发文机关</label><div class="ctl"><input type="text" id="organ"></div></div>
+        <div class="row"><label>发文字号</label><div class="ctl"><input type="text" id="docNo"></div></div>
+        <div class="row"><label>份号</label><div class="ctl"><input type="text" id="copyNo" placeholder="留空不排"></div></div>
+        <div class="row"><label>密级</label><div class="ctl"><select id="secrecy"><option>无</option><option>秘密</option><option>机密</option><option>绝密</option></select></div></div>
+        <div class="row"><label>紧急程度</label><div class="ctl"><select id="urgent"><option>无</option><option>特急</option><option>加急</option></select></div></div>
+        <div class="row"><label>数字新罗马</label><div class="ctl chk"><input type="checkbox" id="romanDigits"><span>发文字号/版记日期半角数字用 Times New Roman</span></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h5>发文机关（红头大字）</h5>
+      <div class="grid2">
+        <div class="row"><label>字体</label><div class="ctl"><input type="text" id="organFont"></div></div>
+        <div class="row"><label>字号(磅)</label><div class="ctl"><input type="number" id="organSize"></div></div>
+        <div class="row"><label>颜色</label><div class="ctl"><select id="organColor"><option value="red">红色</option><option value="black">黑色</option></select></div></div>
+        <div class="row"><label>加粗</label><div class="ctl"><select id="organBold"><option value="0">否</option><option value="1">是</option></select></div></div>
+        <div class="row"><label>字符缩放%</label><div class="ctl"><input type="number" id="organScale"></div></div>
+        <div class="row"><label>字间距</label><div class="ctl"><input type="number" id="organSpacing"></div></div>
+        <div class="row"><label>段前(磅)</label><div class="ctl"><input type="number" id="organBefore"></div></div>
+        <div class="row"><label>段后(磅)</label><div class="ctl"><input type="number" id="organAfter"></div></div>
+        <div class="row"><label>行距(磅)</label><div class="ctl"><input type="number" id="organLine"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h5>发文字号</h5>
+      <div class="grid2">
+        <div class="row"><label>字体</label><div class="ctl"><input type="text" id="docNoFont"></div></div>
+        <div class="row"><label>字号(磅)</label><div class="ctl"><input type="number" id="docNoSize"></div></div>
+        <div class="row"><label>段前(磅)</label><div class="ctl"><input type="number" id="docNoBefore"></div></div>
+        <div class="row"><label>段后(磅)</label><div class="ctl"><input type="number" id="docNoAfter"></div></div>
+        <div class="row"><label>行距(磅)</label><div class="ctl"><input type="number" id="docNoLine"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h5>红色分隔线</h5>
+      <div class="grid2">
+        <div class="row"><label>启用红线</label><div class="ctl chk"><input type="checkbox" id="redLine">画红色分隔线</div></div>
+        <div class="row"><label>粗细(磅)</label><div class="ctl"><input type="number" id="redLineWeight"></div></div>
+        <div class="row"><label>颜色</label><div class="ctl"><select id="redLineColor"><option value="red">红色</option><option value="black">黑色</option></select></div></div>
+        <div class="row"><label>线宽比例%</label><div class="ctl"><input type="number" id="redLineWidthPct"></div></div>
+        <div class="row"><label>线下空行</label><div class="ctl"><input type="number" id="blankBeforeTitle"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h5>版记</h5>
+      <div class="grid2">
+        <div class="row"><label>启用版记</label><div class="ctl chk"><input type="checkbox" id="imprintOn">文末生成版记</div></div>
+        <div class="row"><label>字体</label><div class="ctl"><input type="text" id="imprintFont"></div></div>
+        <div class="row"><label>字号(磅)</label><div class="ctl"><input type="number" id="imprintSize"></div></div>
+      </div>
+      <div class="row"><label>抄送</label><div class="ctl"><textarea id="cc"></textarea></div></div>
+      <div class="grid2">
+        <div class="row"><label>制发机关</label><div class="ctl"><input type="text" id="issueOrgan"></div></div>
+        <div class="row"><label>印发日期</label><div class="ctl"><input type="text" id="issueDate"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="foot">
+  <div class="ops">
+    <button class="link" id="btnNew">新增模板</button>
+    <button class="link" id="btnCopy">复制模板</button>
+    <button class="link" id="btnDelete">删除模板</button>
+    <button class="link" id="btnSetCur">设为当前</button>
+    <button class="link" id="btnRename">重命名</button>
+  </div>
+  <div class="spacer"></div>
+  <span class="stat" id="stat"></span>
+  <button class="primary" id="btnOK">确定</button>
+  <button id="btnCancel">取消</button>
+</div>
+
+<script src="./js/util.js"></script>
+<script src="./js/config.js"></script>
+<script src="./js/redhead-settings.js"></script>
+</body>
+</html>

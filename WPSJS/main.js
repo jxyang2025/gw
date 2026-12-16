@@ -3,4 +3,5 @@
 document.write("<script language='javascript' src='./js/util.js'></script>");
 document.write("<script language='javascript' src='./js/config.js'></script>");
 document.write("<script language='javascript' src='./js/format.js'></script>");
+document.write("<script language='javascript' src='./js/redhead.js'></script>");
 document.write("<script language='javascript' src='./js/ribbon.js'></script>");

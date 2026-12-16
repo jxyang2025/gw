@@ -55,6 +55,8 @@ function OnAction(control) {
       case 'btnCheck':         GW_Check();          break;
       case 'btnSettings':      GW_OpenAddonDialog('settings.html', '一键排版自定义参数设置', 940, 660); break;
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
+      case 'btnRedhead':       GW_ApplyRedhead(); break;
+      case 'btnRedSettings':   GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
         alert('已尝试把全文（含页眉页脚）字体颜色恢复为黑色。');
@@ -88,7 +90,9 @@ function GetImage(control) {
     btnCheck:       'images/check.svg',
     btnRestoreColor:'images/color.svg',
     btnSettings:    'images/settings.svg',
-    btnNewDoc:      'images/newdoc.svg'
+    btnNewDoc:      'images/newdoc.svg',
+    btnRedhead:     'images/redhead.svg',
+    btnRedSettings: 'images/redset.svg'
   };
   return map[id] || 'images/format.svg';
 }
