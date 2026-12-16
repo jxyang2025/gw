@@ -104,12 +104,14 @@ var ROLE = {
 
 /* ============================================================
  * 文种模板预置参数集（模仿思享"当前模板"）
- * 依据桌面《公文模板》16 个 dotx 实测提取：14 个文种均为国标版心
+ * 依据随插件分发的 16 个 dotx 模板（templates/ 目录）实测提取：14 个文种均为国标版心
  * （上3.7/下3.5/左2.8/右2.6/页眉1.5/页脚2.8），会议纪要左右 2.7。
  * 用户可在"参数设置"对话框里新增/改名/删除/另存为自己的参数集，
  * 全部保存在加载项目录 gw_profiles.json。
  * ============================================================ */
-var GW_TEMPLATE_DIR = 'C:/Users/admin/Desktop/公文模板/';
+// 模板随插件一起分发：放在加载项目录的 templates/ 子目录，不再依赖桌面《公文模板》文件夹。
+// 加载项内部由 file:// 自身路径推导目录；托管对话框页（newdoc/settings）由 ?dir= 传入本地加载项目录。
+var GW_TEMPLATE_DIR = ((typeof GW_AddonDirPath === 'function' && GW_AddonDirPath()) || './') + 'templates/';
 
 function GW_CloneObj(o) {
   if (Object.prototype.toString.call(o) === '[object Array]') {
