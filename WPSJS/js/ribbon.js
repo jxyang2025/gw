@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v5-文件名直写）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v5-文件名直写】\n已修复 WPS 文件路径限制，点确定后新参数将生效。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v6-模板类型套版心）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v6-模板类型套版心】\n模板类型可选 16 个文种，套红时套用对应版心。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -138,7 +138,7 @@ function GW_SR_Dir() {
 }
 function GW_SR_Path() { var d = GW_SR_Dir(); return d ? d + 'gw_redhead.json' : ''; }
 function GW_SR_Default() {
-  return { name:'下行文', organ:'某某市人民政府', docNo:'某府发〔2026〕8号', copyNo:'', secrecy:'无', urgent:'无',
+  return { name:'下行文', type:'参考模板', organ:'某某市人民政府', docNo:'某府发〔2026〕8号', copyNo:'', secrecy:'无', urgent:'无',
     organFont:'方正小标宋简体', organSize:48, organBold:false, organColor:'red', organScale:100, organSpacing:0,
     organBefore:70, organAfter:22, organLine:48,
     docNoFont:'仿宋_GB2312', docNoSize:16, docNoBefore:42, docNoAfter:8, docNoLine:28,
@@ -183,6 +183,33 @@ function GW_CurrentRedhead() {
   var st = GW_SR_Read();
   for (var i = 0; i < st.templates.length; i++) if (st.templates[i].name === st.current) return st.templates[i];
   return st.templates[0];
+}
+// 文种 → 版心（厘米）：依据 16 个 dotx 实测，14 个文种国标，会议纪要特殊（左右 2.7 / 页眉 3.7）
+function GW_SR_MarginsByType(type) {
+  var national = { top:3.7, bottom:3.5, left:2.8, right:2.6, header:1.5, footer:2.8 };
+  if (type === '会议纪要') return { top:3.7, bottom:3.5, left:2.7, right:2.7, header:3.7, footer:2.8 };
+  return national;
+}
+function GW_SR_Cm2Pt(app, cm) {
+  try { if (app && typeof app.CentimetersToPoints === 'function') return app.CentimetersToPoints(cm); } catch (e) {}
+  return cm * 28.35;
+}
+// 按"模板类型"套用对应文种的版心（页边距/页眉距），不动正文内容。
+// 参考模板/原件模板/空：不套版心（保持文档原样）。
+function GW_SR_ApplyTemplatePage(doc, type) {
+  if (!type || type === '参考模板' || type === '原件模板') return false;
+  var app = GW_GetApp();
+  var m = GW_SR_MarginsByType(type);
+  var secs = doc.Sections;
+  for (var i = 1; i <= secs.Count; i++) {
+    var ps = secs.Item(i).PageSetup;
+    try { ps.TopMargin    = GW_SR_Cm2Pt(app, m.top); }    catch (e) {}
+    try { ps.BottomMargin = GW_SR_Cm2Pt(app, m.bottom); } catch (e) {}
+    try { ps.LeftMargin   = GW_SR_Cm2Pt(app, m.left); }   catch (e) {}
+    try { ps.RightMargin  = GW_SR_Cm2Pt(app, m.right); }  catch (e) {}
+    try { ps.HeaderDistance = GW_SR_Cm2Pt(app, m.header); } catch (e) {}
+  }
+  return true;
 }
 function GW_SR_InsertStart(doc, text) {
   var rng = doc.Range(0, 0); rng.Text = text + '\r'; return doc.Paragraphs.Item(1);
@@ -238,6 +265,8 @@ function GW_ApplyRedhead() {
     var first = String(doc.Paragraphs.Item(1).Range.Text).replace(/[\r\n\x07]/g, '');
     if (first === (t.organ || '')) { alert('本文档看起来已经套红过了。如需重来，请先删掉开头红头区。'); return; }
   } catch (e0) {}
+  // 先按"模板类型"套用对应文种的版心（页边距/页眉距），正文内容不变
+  try { GW_SR_ApplyTemplatePage(doc, t.type); } catch (ePg) {}
   try {
     if (t.imprintOn) {
       if (t.cc) GW_SR_Append(doc, t.cc);
