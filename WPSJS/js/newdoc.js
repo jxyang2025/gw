@@ -35,17 +35,42 @@ function GW_ResolveTemplate(tpl, name) {
   return tpl;
 }
 
+// 生成候选路径列表：插件目录 templates/ 为首选，其次原始路径、桌面旧路径。
+// ShowDialog 弹窗页的 ?dir= 偶发拿不到时，仍尽量尝试多个位置。
+function GW_TemplateCandidates(tpl, name) {
+  var dir = (typeof GW_AddonDirPath === 'function' && GW_AddonDirPath()) || '';
+  var base = name ? String(name).replace(/（模板）/, '').replace(/\.dotx$/, '') : '';
+  var c = [];
+  function add(p) { if (p && c.indexOf(p) < 0) c.push(p); }
+  if (dir && base) {
+    add(GW_NormDir(dir) + 'templates/' + base + '.dotx');
+    add(GW_NormDir(dir) + base + '.dotx');
+  }
+  if (tpl) add(String(tpl).replace(/^\/([A-Za-z]:)/, '$1'));
+  if (base) add('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/templates/' + base + '.dotx');
+  return c;
+}
+
 function openTemplate(tpl, name) {
   var app = GW_GetApp();
   if (!app) { alert('无法连接 WPS，请重试。'); return; }
-  tpl = GW_ResolveTemplate(tpl, name);
-  try {
-    app.Documents.Add(tpl, false, true);
-    try { window.close(); } catch (e1) { /* 忽略 */ }
-  } catch (e) {
-    alert('打开「' + name + '」模板失败：' + (e && e.message ? e.message : e) +
-          '\n模板路径：' + tpl + '\n请确认插件目录下 templates 文件夹里的 dotx 模板还在。');
+  var cands = GW_TemplateCandidates(GW_ResolveTemplate(tpl, name), name);
+  var errs = [];
+  for (var i = 0; i < cands.length; i++) {
+    try {
+      app.Documents.Add(cands[i], false, true);
+      try { window.close(); } catch (e1) { /* 忽略 */ }
+      return;
+    } catch (e) {
+      errs.push(cands[i] + ' → ' + (e && e.message ? e.message : e));
+    }
   }
+  var dbg = document.getElementById('dbg');
+  var info = errs.join('\n');
+  if (dbg) dbg.textContent = '模板尝试记录：\n' + info;
+  alert('打开「' + name + '」模板失败，已尝试：\n' + info +
+        '\n\n当前目录：' + ((typeof GW_AddonDirPath === 'function' && GW_AddonDirPath()) || '(空)') +
+        '\n页面地址：' + location.href);
 }
 
 try { init(); } catch (e) { alert('新建公文初始化失败：' + (e && e.message ? e.message : e)); }

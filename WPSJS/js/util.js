@@ -137,26 +137,30 @@ function GW_RestoreColor() {
 //   本地页面（file://）→ 由 location.href 推导；
 //   托管对话框页（https）→ 由打开时的 ?dir= 参数带入（ribbon.js 拼在 URL 上）；
 //   都取不到时返回空串（此时参数集退化为 localStorage）。
+// Windows 路径规范化：file:///C:/... 去掉 file:// 后会残留 "/C:/" 前导斜杠，
+// 这种路径 Documents.Add / FileSystem 都不认。统一去掉前导斜杠、补结尾斜杠。
+function GW_NormDir(d) {
+  d = String(d == null ? '' : d).replace(/\\/g, '/');
+  d = d.replace(/^\/([A-Za-z]:)/, '$1');   // /C:/... -> C:/...
+  if (d && !/\/$/.test(d)) d += '/';
+  return d;
+}
 function GW_AddonDirPath() {
   try {
     // 1) 优先取 ?dir= 参数（托管对话框页由 ribbon.js 传入本地加载项目录）
     if (typeof location !== 'undefined' && location.search) {
       var m = String(location.search).match(/[?&]dir=([^&]+)/);
-      if (m) {
-        var d = decodeURIComponent(m[1]).replace(/\\/g, '/');
-        if (!/\/$/.test(d)) d += '/';
-        return d;
-      }
+      if (m) return GW_NormDir(decodeURIComponent(m[1]));
     }
     // 2) file:// 页面：从自身路径推导
     var href = (typeof location !== 'undefined' && location.href) ? String(location.href) : '';
     if (/^file:\/\//i.test(href)) {
       var p = decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/[?#].*$/, ''));
-      p = p.replace(/\\/g, '/').replace(/[^/]*$/, '');   // 去掉文件名，留目录（含结尾斜杠）
-      return p;
+      p = p.replace(/[^/]*$/, '');   // 去掉文件名，留目录
+      return GW_NormDir(p);
     }
-    return '';
-  } catch (e) { return ''; }
+  } catch (e) { /* 忽略 */ }
+  return '';
 }
 
 function GW_ProfilePath() {
