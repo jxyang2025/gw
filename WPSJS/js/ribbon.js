@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v12-联合发文多行红头修复）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v12-联合发文红头修复】\n修复两类残留：①决定.dotx 的多行机关红头是普通红色段落，旧清理只认颜色+字号会漏删，v12 改为字号/颜色/机关名任一命中即清理；②多行机关名不再合并塞进首行导致折行。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v13-纯代码重画套红引擎）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v13-纯代码重画套红】\n已弃用"打开模板复制红头"方案：16个模板的全部版式参数已提取内置，一键套红按参数表纯代码重画——无模板文件依赖、无 Shape 残留，重复点击只保留一组红头。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -184,11 +184,53 @@ function GW_CurrentRedhead() {
   for (var i = 0; i < st.templates.length; i++) if (st.templates[i].name === st.current) return st.templates[i];
   return st.templates[0];
 }
-// 文种 → 版心（厘米）：依据 16 个 dotx 实测，14 个文种国标，会议纪要特殊（左右 2.7 / 页眉 3.7）
+// ============================================================
+// v13 模板参数表——从 16 个 dotx 的 document.xml 实测提取（2026-12-16）。
+// 一键套红不再打开模板文件/复制 FormattedText，而是按此表纯代码重画。
+// 结构：margins 版心(cm)；reds 红头行[{txt,sz,line,bold}]（sz=磅，line=固定行距磅）；
+//       docNo 发文字号{txt,sz,align}（null=该文种无字号）；redLine 红线{weight}(weight=1/8磅,18=2.25磅,与模板w:sz一致；null=无红线)。
+// ============================================================
+var GW_TPL_PARAMS = {
+  '_default': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'',sz:0}], docNo:{txt:'',sz:16,align:'center'}, redLine:{weight:18}, headFont:'' },
+  '会议纪要': { margins:{top:3.7,bottom:3.5,left:2.7,right:2.7,header:3.7,footer:2.8},
+    reds:[{txt:'XX市XX区人民政府',sz:28},{txt:'专 题 会 议 纪 要',sz:40}],
+    docNo:{txt:'X府专议〔201X〕X号',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '公告': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中共XX市委办公室文件',sz:60}], docNo:{txt:'X党办发〔201X〕X号',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '公报': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中共XX市委员会文件',sz:60}], docNo:null, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '决定': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'共 青 团 XX省 委',sz:42,line:50},{txt:'XX省教育厅',sz:42,line:50},{txt:'XX省少工委',sz:42,line:50}],
+    docNo:{txt:'XX联发〔XXXX〕XX号',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '决议': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中共XX市委员会文件',sz:60}], docNo:null, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '函': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'XX县人民政府文件',sz:60,bold:true}], docNo:{txt:'X府函〔201X〕XX号',sz:16,align:'right'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '命令': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'XX省人民政府令',sz:60}], docNo:{txt:'第1号',sz:16,align:'center'}, redLine:null, headFont:'方正小标宋简体' },
+  '意见': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'XX市人民政府文件',sz:60}], docNo:{txt:'XX发〔XXXX〕X号',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '批复': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'XX县人民政府文件',sz:60,bold:true}], docNo:{txt:'X府函〔XXXX〕XXX号',sz:16,align:'right'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '报告': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'XXX区城市管理局文件',sz:60}], docNo:{txt:'',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '议案': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中华人民共和国国务院',sz:60}], docNo:null, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '请示': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中共XX市委员会文件',sz:60}], docNo:{txt:'',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '通告': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中共XX市委办公室文件',sz:60}], docNo:{txt:'X党办发〔XXXX〕X号',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '通报': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中共XX市委办公室文件',sz:60}], docNo:{txt:'X党办发〔XXXX〕X号',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' },
+  '通知': { margins:{top:3.7,bottom:3.5,left:2.8,right:2.6,header:1.5,footer:2.8},
+    reds:[{txt:'中共XX市委员会文件',sz:60}], docNo:{txt:'X党发〔XXXX〕X号',sz:16,align:'center'}, redLine:{weight:18}, headFont:'方正小标宋简体' }
+};
+// 文种 → 版心：优先参数表；未知文种用国标默认
 function GW_SR_MarginsByType(type) {
-  var national = { top:3.7, bottom:3.5, left:2.8, right:2.6, header:1.5, footer:2.8 };
-  if (type === '会议纪要') return { top:3.7, bottom:3.5, left:2.7, right:2.7, header:3.7, footer:2.8 };
-  return national;
+  var P = GW_TPL_PARAMS[type];
+  if (P && P.margins) return P.margins;
+  return GW_TPL_PARAMS['_default'].margins;
 }
 function GW_SR_Cm2Pt(app, cm) {
   try { if (app && typeof app.CentimetersToPoints === 'function') return app.CentimetersToPoints(cm); } catch (e) {}
@@ -218,36 +260,31 @@ function GW_SR_Append(doc, text) {
   var r = doc.Range(doc.Content.End - 1, doc.Content.End - 1); r.Text = '\r' + text;
   return doc.Paragraphs.Item(doc.Paragraphs.Count - 1);
 }
-function GW_SR_RedLine(para, t) {
-  try {
-    var b = para.Format.Borders; b.Enable(true);
-    var bot = b.Item(-3); bot.LineStyle = 1; bot.LineWidth = t.redLineWeight || 3; bot.Color = GW_SR_Color(t.redLineColor);
-  } catch (e) {
-    try { para.Range.Text = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
-          para.Range.Font.Color = 255; para.Range.Font.Size = 10; } catch (e2) {}
-  }
-}
-function GW_SR_Organ(para, t, overrideSize) {
+// —— v13 格式化器（全部由 GW_TPL_PARAMS 驱动）——
+// 红头大字段：方正小标宋、红色、居中；line=固定行距(磅)
+function GW_SR_FormatHead(para, item) {
   var r = para.Range, pf = para.Format;
-  try { r.Font.NameFarEast = t.organFont || '方正小标宋简体'; } catch (e) {}
-  try { r.Font.Size = overrideSize || t.organSize || 48; } catch (e) {}
-  try { r.Font.Bold = t.organBold ? -1 : 0; } catch (e) {}
-  try { r.Font.Color = GW_SR_Color(t.organColor); } catch (e) {}
-  try { r.Font.Scaling = t.organScale || 100; } catch (e) {}
-  try { r.Font.Spacing = t.organSpacing || 0; } catch (e) {}
-  try { pf.Alignment = 1; } catch (e) {}                       // 居中
-  try { pf.SpaceBefore = t.organBefore || 70; } catch (e) {}
-  try { pf.SpaceAfter = t.organAfter || 22; } catch (e) {}
-  try { pf.LineSpacingRule = 4; pf.LineSpacing = t.organLine || 48; } catch (e) {}  // 固定行距
-}
-function GW_SR_DocNo(para, t) {
-  var r = para.Range, pf = para.Format;
-  try { r.Font.NameFarEast = t.docNoFont || '仿宋_GB2312'; } catch (e) {}
-  try { r.Font.Size = t.docNoSize || 16; } catch (e) {}
+  try { r.Font.NameFarEast = item.font || '方正小标宋简体'; } catch (e) {}
+  try { r.Font.Size = item.sz || 48; } catch (e) {}
+  try { r.Font.Color = 255; } catch (e) {}
+  try { r.Font.Bold = item.bold ? -1 : 0; } catch (e) {}
   try { pf.Alignment = 1; } catch (e) {}
-  try { pf.SpaceBefore = t.docNoBefore || 42; } catch (e) {}
-  try { pf.SpaceAfter = t.docNoAfter || 8; } catch (e) {}
-  try { pf.LineSpacingRule = 4; pf.LineSpacing = t.docNoLine || 28; } catch (e) {}
+  if (item.line) { try { pf.LineSpacingRule = 4; pf.LineSpacing = item.line; } catch (e) {} }
+}
+// 发文字号段：仿宋16磅黑色。红线边框不在这里设——必须等全部段落插完后按最终索引设（否则 WPS 会把边框扩散到相邻段落）
+function GW_SR_FormatDocNoPara(para, item) {
+  var r = para.Range, pf = para.Format;
+  try { r.Font.NameFarEast = '仿宋_GB2312'; } catch (e) {}
+  try { r.Font.Size = item.sz || 16; } catch (e) {}
+  try { r.Font.Color = 0; } catch (e) {}
+  try { pf.Alignment = (item.align === 'right') ? 2 : 1; } catch (e) {}
+  try { pf.SpaceBefore = 8; } catch (e) {}
+  try { pf.SpaceAfter = 4; } catch (e) {}
+}
+// 空行段：统一 16 磅仿宋，保证与模板空行高度一致
+function GW_SR_FormatBlank(para) {
+  try { para.Range.Font.Size = 16; } catch (e) {}
+  try { para.Range.Font.NameFarEast = '仿宋_GB2312'; } catch (e) {}
 }
 function GW_SR_Imprint(para, t) {
   var r = para.Range, pf = para.Format;
@@ -256,116 +293,88 @@ function GW_SR_Imprint(para, t) {
   try { pf.LineSpacingRule = 4; pf.LineSpacing = 28; } catch (e) {}
 }
 // ============================================================
-// v8：模板红头移植——直接把所选文种 dotx 的红头区（带完整格式：字号/颜色/字距/红线边框）
-// 复制到当前文档开头，只替换占位文字，正文保持不变。这样红头 100% 还原模板，
-// 彻底解决"代码重画"导致的字被拉散/字号不对/红线变虚线等问题。
-// 任何一步失败则降级到原重画逻辑（GW_ApplyRedhead 后半段）。
+// v13 套红引擎：纯代码重画（应用户要求，弃用"打开模板复制 FormattedText"方案）。
+// 版式全部来自上方 GW_TPL_PARAMS；红头=红色大字段落，
+// 红线=发文字号段落红色下边框（与模板原生做法一致，无 Shape、无锚定问题）。
+// 重复套红 = 清段落 + 重画，一种机制，COM 可完全模拟验证。
 // ============================================================
-var GW_SR_LAST_ERR = '';
-function GW_SR_TplPaths(type) {
-  var dir = '';
-  try { if (typeof GW_SR_Dir === 'function') dir = GW_SR_Dir(); } catch (e) {}
-  var p = [];
-  function add(x) { if (x && p.indexOf(x) < 0) p.push(x); }
-  if (dir) add(dir + 'templates/' + type + '.dotx');
-  add('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/templates/' + type + '.dotx');
-  return p;
-}
-// 替换某段文字但保留段标记（避免整段 Range.Text 赋值破坏格式/合并段落）
-function GW_SR_SetParaText(para, text) {
-  try {
-    var r = para.Range, end = r.End - 1;
-    if (end <= r.Start) { r.Text = text; return true; }
-    r.Document.Range(r.Start, end).Text = text;
-    return true;
-  } catch (e) {
-    try { para.Range.Text = text; return true; } catch (e2) { return false; }
-  }
-}
 function GW_SR_NormCmp(s) { return String(s == null ? '' : s).replace(/[\s　·、,，.。]/g, ''); }
-// 在模板红头区里按"角色"替换占位文字：第一红色大字=发文机关，第二红色大字=文种标识，含〔〕号=发文字号。
-// v12：决定.dotx 这类联合发文模板红色大字段有多行（共青团省委/省教育厅/省少工委）。
-// 若 organHead 已包含该行名称（用户从预设带入的合并串），就保留模板原行，不再把三个机关名塞进第一段导致折行。
-function GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t) {
-  var paras = tplDoc.Paragraphs, redCount = 0;
-  var organSet = t.organHead || t.organ || '';
+// 拆分机关名串为多行：换行 > 双空格/·/、 > 单空格（每段≥3字才拆，防止"XX 市政府"被误拆）
+function GW_SR_SplitOrgan(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s) return [];
+  if (s.indexOf('\n') >= 0) return s.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  var parts = s.split(/\s{2,}|·|、|，|,/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (parts.length > 1) return parts;
+  parts = s.split(/ +/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (parts.length >= 2 && parts.length <= 4 && parts.every(function (x) { return x.length >= 3; })) return parts;
+  return [s];
+}
+// 依据模板行数与用户设置生成红头行 [{txt,sz,line,bold}]
+function GW_SR_BuildRedLines(P, t) {
+  var tpl = (P && P.reds && P.reds.length) ? P.reds : [{ txt: '', sz: 0 }];
+  var organSet = String(t.organHead || t.organ || '').trim();
   var organCmp = GW_SR_NormCmp(organSet);
-  var kindSet = t.organ2 || '';
-  var kindCmp = GW_SR_NormCmp(kindSet);
-  for (var i = 1; i < endPara; i++) {
-    var p = paras.Item(i);
-    var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
-    var sz = 0, col = 0;
-    try { sz = p.Range.Font.Size; } catch (e) {}
-    try { col = p.Range.Font.Color; } catch (e) {}
-    if (!txt) continue;
-    var pCmp = GW_SR_NormCmp(txt);
-    if (/〔|\[/.test(txt) && /号/.test(txt)) { if (t.docNo) GW_SR_SetParaText(p, t.docNo); }
-    else if (col === 255 || sz >= 26) {
-      redCount++;
-      if (redCount === 1 && organSet) {
-        if (!(organCmp && pCmp && organCmp.indexOf(pCmp) >= 0)) GW_SR_SetParaText(p, organSet);
-      } else if (redCount >= 2 && kindSet) {
-        if (!(kindCmp && pCmp && (kindCmp.indexOf(pCmp) >= 0 || pCmp.indexOf(kindCmp) >= 0))) GW_SR_SetParaText(p, kindSet);
-      }
-      // 第三行及以后：无 organ2 时保留模板原机关名，避免合并串折行
-    }
+  // 会议纪要式双行：organHead=机关名，organ2=文种标识（"专 题 会 议 纪 要"）
+  if (tpl.length === 2 && t.organ2) {
+    return [{ txt: organSet || tpl[0].txt, sz: t.organSize || tpl[0].sz, line: tpl[0].line, bold: tpl[0].bold },
+            { txt: t.organ2, sz: t.organ2Size || tpl[1].sz, line: tpl[1].line, bold: tpl[1].bold }];
   }
-}
-// 在 Shape 文本框内查找替换文字（用 Find 保留原字体/字号/颜色格式；直接赋 Text 会丢格式）
-function GW_SR_ShapeFindReplace(shp, findText, replText) {
-  try {
-    var tr = shp.TextFrame.TextRange;
-    var f = tr.Find;
-    // Execute(FindText,MatchCase,MatchWholeWord,MatchWildcards,MatchSoundsLike,MatchAllWordForms,Forward,Wrap,Format,ReplaceWith,Replace)
-    // wdReplaceAll=2；Wrap=1(wdFindContinue)
-    if (typeof f.Execute === 'function') {
-      try { f.Execute(findText, false, false, false, false, false, true, 1, false, replText, 2); return true; }
-      catch (e1) { /* 某些版本参数不同，降级 */ }
-      try { f.Text = findText; f.Replacement.Text = replText; f.Execute(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 2); return true; }
-      catch (e2) {}
+  // 多行（决定 3 行联合发文）：若 organHead 是模板行的合并串（预设回填值）→ 保留模板原行
+  if (tpl.length >= 2) {
+    var allIn = true;
+    for (var r = 0; r < tpl.length; r++) {
+      var lc = GW_SR_NormCmp(tpl[r].txt);
+      if (lc && organCmp.indexOf(lc) < 0) { allIn = false; break; }
     }
-    // 最后降级：直接赋值（会丢格式，但至少文字对）
-    tr.Text = replText;
-    return true;
-  } catch (e) { return false; }
-}
-// 替换模板红头文本框(Shape)里的占位文字。会议纪要等模板机关名/文种标识是浮动文本框，
-// 不在 Paragraphs 里，需单独处理。按"红色大字=机关名、含纪要/文件字样的第二行=文种标识"匹配。
-function GW_SR_ReplaceShapeHeads(tplDoc, t) {
-  try {
-    var organSet = t.organHead || t.organ || '';
-    var kindSet = t.organ2 || '';
-    var cnt = tplDoc.Shapes.Count;
-    for (var i = 1; i <= cnt; i++) {
-      var shp = tplDoc.Shapes.Item(i), txt = '';
-      try { txt = String(shp.TextFrame.TextRange.Text || '').replace(/[\r\n\x07]/g, '').trim(); } catch (e) { continue; }
-      if (!txt) continue;
-      var compact = txt.replace(/[\s　]/g, '');
-      // 机关名占位：含"人民政府/委员会/办公室/省政府/国务院"等
-      if (/人民政府|委员会|办公室|省政府|国务院/.test(compact)) {
-        if (organSet && organSet !== txt) GW_SR_ShapeFindReplace(shp, txt, organSet);
-      }
-      // 文种标识占位：含"会议纪要/文件/公报/通报/请示/批复"等，或第二组红色大字
-      else if (/会议纪要|委员会文件|文件$|公报|通报|通告|请示|批复|议案|意见/.test(compact)) {
-        if (kindSet && kindSet !== txt) GW_SR_ShapeFindReplace(shp, txt, kindSet);
-      }
+    if (allIn) return tpl.map(function (x) { return { txt: x.txt, sz: x.sz, line: x.line, bold: x.bold }; });
+    // 用户改了机关名 → 按分隔符拆分成对应行数
+    var parts = GW_SR_SplitOrgan(organSet);
+    if (parts.length === tpl.length) {
+      return parts.map(function (x, i) { return { txt: x, sz: tpl[i].sz, line: tpl[i].line, bold: tpl[i].bold }; });
     }
-  } catch (e) {}
-}
-// 找模板里第一个"标题段"（约22磅、非红色、有文字）——它之前即红头区
-function GW_SR_FindTitlePara(doc) {
-  var paras = doc.Paragraphs;
-  for (var i = 1; i <= paras.Count; i++) {
-    var p = paras.Item(i);
-    var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
-    if (!txt) continue;
-    var sz = 0, col = 0;
-    try { sz = p.Range.Font.Size; } catch (e) {}
-    try { col = p.Range.Font.Color; } catch (e) {}
-    if (sz >= 20 && sz <= 24 && col !== 255) return i;
+    return [{ txt: organSet || tpl[0].txt, sz: tpl[0].sz, line: tpl[0].line, bold: tpl[0].bold }];
   }
-  return 0;
+  // 单行红头
+  return [{ txt: organSet || tpl[0].txt, sz: t.organSize || tpl[0].sz, line: tpl[0].line, bold: tpl[0].bold }];
+}
+// v13 重画主函数：在文档开头按模板参数绘制 红头行→空行→发文字号(带红线)→空行×N。
+function GW_SR_DrawFromParams(doc, t) {
+  var P = GW_TPL_PARAMS[t.type] || GW_TPL_PARAMS['_default'];
+  var lines = GW_SR_BuildRedLines(P, t);
+  var F = P.headFont || t.organFont || '方正小标宋简体';
+  var seq = [];
+  for (var i = 0; i < lines.length; i++) {
+    seq.push({ txt: lines[i].txt, kind: 'head', sz: lines[i].sz, font: F, line: lines[i].line, bold: lines[i].bold });
+  }
+  seq.push({ txt: '', kind: 'blank' });   // 头与字号之间 1 空行
+  var docNoTxt = String(t.docNo || '').trim() || (P.docNo ? P.docNo.txt : '');
+  if (docNoTxt || P.redLine) {
+    seq.push({ txt: docNoTxt, kind: 'docNo', sz: (P.docNo ? P.docNo.sz : 16),
+               align: (P.docNo ? P.docNo.align : 'center'),
+               redLine: !!P.redLine, weight: (P.redLine ? P.redLine.weight : 18) });
+  }
+  var postBlanks = Math.max(1, parseInt(t.blankBeforeTitle, 10) || 2);
+  for (var b = 0; b < postBlanks; b++) seq.push({ txt: '', kind: 'blank' });
+  // GW_SR_InsertStart 每次都插到文档最前 → 倒序插入即得正确顺序
+  for (var k = seq.length - 1; k >= 0; k--) {
+    var item = seq[k];
+    var p = GW_SR_InsertStart(doc, item.txt);
+    if (item.kind === 'head') GW_SR_FormatHead(p, item);
+    else if (item.kind === 'docNo') GW_SR_FormatDocNoPara(p, item);
+    else GW_SR_FormatBlank(p);
+  }
+  // 红线：必须在所有段落插完后按"最终段索引"设置——真机验证：插入过程中设边框会被
+  // WPS 扩散到相邻同格式段落（红头行上也出现红线）。最终顺序 = 红头行(1..N) → 空行 → 发文字号 → 空行×M
+  if (P.redLine) {
+    var idx = lines.length + 2;
+    try {
+      var pNo = doc.Paragraphs.Item(idx);
+      var bb = pNo.Format.Borders.Item(-3);
+      bb.LineStyle = 1; bb.LineWidth = (P.redLine.weight || 18); bb.Color = 255;
+    } catch (eB) {}
+  }
+  return true;
 }
 // 判断当前文档开头已有红头段数（0=无）——用于套红前清掉旧红头。
 // v12：决定.dotx 这类联合发文红头是普通红色段落，字号42；WPSJS 下 Font.Color 可能不是255。
@@ -429,11 +438,9 @@ function GW_SR_ClearOldImprint(doc, t) {
     return start;
   } catch (e) { return 0; }
 }
-// 清理旧红头文本框（Shape）：会议纪要等模板的红头是浮动 WordArt(Shape type 17)。
-// v11：真机截图里右侧选择窗格出现两组 WordArt 10/11，说明旧红头文本框没有被删掉。
-// 之前只按文本框文字匹配关键词，WPSJS 下可能读不到 TextFrame.TextRange.Text，导致漏删。
-// 现在改为“WordArt 类型/名称优先，文字兜底”：红头必然是艺术字/文本Effect，
-// 因此按类型或名称清掉所有旧 WordArt；线条(Type 9)、图片等非文字图形保留。
+// 清理旧红头相关 Shape：v13 弃用 Shape 方案后，本文档中的 Shape 只可能是
+// 旧版"模板移植"残留（WordArt 红头 type17 / 红线 type9）或用户自己的图形。
+// 清理规则：WordArt(17)、Line(9) 一律清（公文顶部线条几乎必为旧红线）；图片等其他保留。
 function GW_SR_IsRedheadShape(shp, t) {
   var typ = -1, name = '', txt = '';
   try { typ = parseInt(shp.Type, 10); } catch (eT) {}
@@ -442,7 +449,9 @@ function GW_SR_IsRedheadShape(shp, t) {
   try { txt = norm(shp.TextFrame.TextRange.Text); } catch (eX) {}
   // WordArt/艺术字：直接判定为红头文本框（模板红头就是这种对象）
   if (typ === 17) return true;
-  if (/^(WordArt|艺术字)/i.test(name)) return true;
+  // v13：Line(type 9) 一并清理——旧模板移植方案残留的红色分隔线；v13 自身不产生任何 Shape
+  if (typ === 9) return true;
+  if (/^(WordArt|艺术字|Line)/i.test(name)) return true;
   // 文字兜底：普通文本框里若出现机关名/文种标识，也视为旧红头
   if (txt) {
     var tokens = ['人民政府', '会议纪要', '委员会文件', '办公室文件', '委员会', '省政府', '国务院'];
@@ -468,89 +477,37 @@ function GW_SR_ClearRedheadShapes(doc, t) {
   } catch (e) {}
   return n;
 }
-// 主入口：返回 true=模板移植成功（调用方直接 return）；false=降级重画
-function GW_SR_ApplyFromTemplate(app, doc, t) {
-  var type = t.type || '';
-  if (!type || type === '参考模板' || type === '原件模板' || type === '国标通用') return false;
-  var paths = GW_SR_TplPaths(type), tplDoc = null;
-  for (var i = 0; i < paths.length; i++) {
-    try { tplDoc = app.Documents.Open(paths[i], false, true); if (tplDoc) break; } catch (e) {}
-  }
-  if (!tplDoc) { GW_SR_LAST_ERR = '模板打不开：' + paths.join(' | '); return false; }
-  try {
-    var endPara = GW_SR_FindTitlePara(tplDoc);
-    if (!endPara || endPara < 2) { GW_SR_LAST_ERR = '模板未找到标题段'; return false; }
-    GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t);
-    GW_SR_ReplaceShapeHeads(tplDoc, t);  // 红头大字在文本框(Shape)里，替换机关名/文种标识占位符
-    var ps = tplDoc.Paragraphs;
-    var headRange = tplDoc.Range(ps.Item(1).Range.Start, ps.Item(endPara - 1).Range.End);
-    var fmt = headRange.FormattedText;
-    if (!fmt) { GW_SR_LAST_ERR = 'FormattedText 不可用'; return false; }
-    var oldEnd = GW_SR_OldHeadEnd(doc, t);
-    if (oldEnd > 0) {
-      GW_SR_DeleteDocRange(doc, doc.Range(doc.Paragraphs.Item(1).Range.Start, doc.Paragraphs.Item(oldEnd).Range.End));
-    }
-    doc.Range(0, 0).FormattedText = fmt;
-    if (t.imprintOn) {
-      if (t.cc) GW_SR_Append(doc, t.cc);
-      if (t.issueOrgan) GW_SR_Append(doc, t.issueOrgan);
-      if (t.issueDate) GW_SR_Append(doc, t.issueDate);
-    }
-    return true;
-  } catch (e) {
-    GW_SR_LAST_ERR = (e && e.message) ? e.message : String(e);
-    return false;
-  } finally {
-    try { tplDoc.Close(false); } catch (eC) {}
-  }
-}
 function GW_ApplyRedhead() {
   var app = GW_GetApp();
   var doc = (typeof GW_GetDoc === 'function') ? GW_GetDoc() : (app ? app.ActiveDocument : null);
   if (!app || !doc) { alert('请先打开要套红的公文文档。'); return; }
   var t = GW_CurrentRedhead();
   if (!t) { alert('没有可用的套红模板，请先在「套红设置」里新增。'); return; }
-  // v9修复：先清理开头旧红头 + 文末旧版记（两条路径统一，重复点击只会重套一次，不再叠加成两个红头）
-  var cleared = 0;
+  // ① 清理（顺序固定）：文末旧版记 → 旧红头Shape(WordArt/Line) → 开头旧红头段落
+  //    先清版记：否则 OldHeadEnd 从头扫会被文末"抄送"段外的正文提前 break（版记在文末不影响，但保持确定性）
+  try { GW_SR_ClearOldImprint(doc, t); } catch (e0) {}
+  try { GW_SR_ClearRedheadShapes(doc, t); } catch (e1) {}
+  try { GW_SR_ClearOldHead(doc, t); } catch (e2) {}
+  // ② 版心：按文种从参数表取页边距（参考/原件模板不动版心）
+  try { GW_SR_ApplyTemplatePage(doc, t.type); } catch (e3) {}
+  // ③ 纯代码重画红头（不打开模板文件、不产生任何 Shape）
   try {
-    cleared = GW_SR_ClearOldHead(doc, t);
-    GW_SR_ClearOldImprint(doc, t);
-    GW_SR_ClearRedheadShapes(doc, t);  // 关键：会议纪要等模板红头是文本框(Shape)，不清会越套越多
-  } catch (eC) {}
-  // 先按"模板类型"套用对应文种的版心（页边距/页眉距），正文内容不变
-  try { GW_SR_ApplyTemplatePage(doc, t.type); } catch (ePg) {}
-  // v8：优先走"模板红头移植"——把所选文种 dotx 的红头区带格式复制进来，100%还原模板效果
-  try {
-    if (GW_SR_ApplyFromTemplate(app, doc, t)) {
-      alert('已按「' + t.type + '」模板套红：红头直接取自模板，正文保持不变。');
-      return;
-    }
-  } catch (eTpl) { GW_SR_LAST_ERR = (eTpl && eTpl.message) ? eTpl.message : String(eTpl); }
-  // 模板移植失败 → 降级到下面的"代码重画"红头逻辑
+    GW_SR_DrawFromParams(doc, t);
+  } catch (eDraw) {
+    alert('一键套红出错：' + (eDraw && eDraw.message ? eDraw.message : eDraw) + '\n请把此信息截图发我。');
+    return;
+  }
+  // ④ 版记（文末追加 + 统一格式）
   try {
     if (t.imprintOn) {
       if (t.cc) GW_SR_Append(doc, t.cc);
       if (t.issueOrgan) GW_SR_Append(doc, t.issueOrgan);
       if (t.issueDate) GW_SR_Append(doc, t.issueDate);
       var n = doc.Paragraphs.Count;
-      for (var i = Math.max(1, n - 2); i <= n; i++) { try { GW_SR_Imprint(doc.Paragraphs.Item(i), t); } catch (e2) {} }
+      for (var i = Math.max(1, n - 2); i <= n; i++) { try { GW_SR_Imprint(doc.Paragraphs.Item(i), t); } catch (e4) {} }
     }
-    var blank = Math.max(0, parseInt(t.blankBeforeTitle, 10) || 0);
-    for (var b = 0; b < blank; b++) GW_SR_InsertStart(doc, '');
-    if (t.redLine !== false) { var pL = GW_SR_InsertStart(doc, ''); GW_SR_RedLine(pL, t); }
-    var pNo = GW_SR_InsertStart(doc, t.docNo || ''); GW_SR_DocNo(pNo, t);
-    // 文种标识大字（如"专 题 会 议 纪 要"）——插在机关名之后、发文字号之前
-    if (t.organ2) { var p2 = GW_SR_InsertStart(doc, t.organ2); GW_SR_Organ(p2, t, t.organ2Size); }
-    // 红头机关名：优先 organHead，回退 organ（向后兼容旧模板）
-    var pOrg = GW_SR_InsertStart(doc, t.organHead || t.organ || ''); GW_SR_Organ(pOrg, t);
-    if (t.urgent && t.urgent !== '无') GW_SR_InsertStart(doc, t.urgent);
-    if (t.secrecy && t.secrecy !== '无') GW_SR_InsertStart(doc, t.secrecy);
-    if (t.copyNo) GW_SR_InsertStart(doc, '份号 ' + t.copyNo);
-    // 提示走了降级重画（模板移植未成功），便于定位
-    if (t.type && t.type !== '参考模板' && t.type !== '原件模板' && t.type !== '国标通用') {
-      alert('提示：模板「' + t.type + '」红头移植未成功，已用代码重画（效果可能与模板有差异）。\n原因：' + (GW_SR_LAST_ERR || '未知') + '\n请把此信息截图发我。');
-    }
-  } catch (e) { alert('一键套红出错：' + (e && e.message ? e.message : e)); }
+  } catch (e5) {}
+  alert('已按「' + (t.type || '默认') + '」模板参数套红（v13 纯代码重画，无模板文件依赖）。重复点击只保留一组红头。');
 }
 
 // —— 供套红设置弹窗通过 window.opener 调用：弹窗若拿不到 Application，委托主加载项写文件 ——
