@@ -30,6 +30,77 @@ var RH_NUMBERS = {
 
 function rh$(id) { return document.getElementById(id); }
 function rhDbg(msg) { var d = rh$('dbg'); if (d) d.textContent = msg; }
+// 顶部醒目状态条（alert 在 WPS 弹窗里被屏蔽，必须用页面内元素显示结果）
+function rhBar(msg, kind) {
+  var b = rh$('savebar'); if (!b) return;
+  b.className = kind ? kind : '';
+  b.textContent = msg;
+  b.style.display = 'block';
+}
+
+// —— 自包含的写文件探测：多方法名 × 多路径，写入后立即回读验证 ——
+var RH_APP = null;
+var RH_WRITE_METHODS = ['writeFileString', 'writeTextFile', 'writeFileAsText', 'writeFile', 'WriteFileString', 'WriteTextFile'];
+var RH_READ_METHODS = ['readFileString', 'readTextFile', 'readFile', 'ReadFileString', 'ReadTextFile'];
+function rhGetApp() {
+  if (RH_APP) return RH_APP;
+  var a = null;
+  try { if (typeof Application !== 'undefined' && Application) a = Application; } catch (e) {}
+  if (!a) { try { if (typeof wps !== 'undefined' && wps && typeof wps.WpsApplication === 'function') a = wps.WpsApplication(); } catch (e2) {} }
+  RH_APP = a;
+  return a;
+}
+function rhCandidateDirs() {
+  var dirs = [];
+  try { var d = GW_AddonDirPath(); if (d) dirs.push(d.replace(/\\/g, '/')); } catch (e) {}
+  dirs.push('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/');
+  dirs.push('C:\\Users\\admin\\AppData\\Roaming\\Kingsoft\\wps\\jsaddons\\gw_gongwen_1.0.0\\');
+  var uniq = {}, out = [];
+  for (var i = 0; i < dirs.length; i++) { var x = dirs[i]; if (uniq[x]) continue; uniq[x] = 1; out.push(x); }
+  return out;
+}
+// 返回 {ok:bool, detail:string}；写入后用任意读方法回读，包含模板名才算成功
+function rhWriteVerified(json) {
+  var log = [];
+  // 通道 0（最可靠）：弹窗把配置交给主加载项写文件——主加载项环境里 Application 一定可用
+  try {
+    if (window.opener && typeof window.opener.GW_ReceiveRedhead === 'function') {
+      var r = window.opener.GW_ReceiveRedhead(json);
+      if (r && String(r).indexOf('OK:') === 0) return { ok: true, detail: '主加载项写入 ' + r.slice(3) };
+      log.push('opener 通道：' + r);
+    } else {
+      log.push('opener 通道不可用（无 GW_ReceiveRedhead）');
+    }
+  } catch (eo) { log.push('opener 通道异常：' + (eo.message || eo)); }
+  var app = rhGetApp();
+  if (!app) return { ok: false, detail: log.join('；') + '；弹窗自身 Application 未取得' };
+  if (!app.FileSystem) return { ok: false, detail: log.join('；') + '；弹窗自身 FileSystem 不可用' };
+  var dirs = rhCandidateDirs();
+  for (var i = 0; i < dirs.length; i++) {
+    var path = dirs[i] + 'gw_redhead.json';
+    for (var w = 0; w < RH_WRITE_METHODS.length; w++) {
+      var wm = RH_WRITE_METHODS[w];
+      if (typeof app.FileSystem[wm] !== 'function') continue;
+      try {
+        app.FileSystem[wm](path, json);
+        // 回读验证
+        for (var r = 0; r < RH_READ_METHODS.length; r++) {
+          var rm = RH_READ_METHODS[r];
+          if (typeof app.FileSystem[rm] !== 'function') continue;
+          try {
+            var back = app.FileSystem[rm](path);
+            if (back && String(back).indexOf('"templates"') >= 0) {
+              return { ok: true, detail: path + ' [' + wm + '→' + rm + ' 回读通过]' };
+            }
+          } catch (er) {}
+        }
+        // 写入没抛错也回读不到内容——记下来继续试
+        log.push(path + ' [' + wm + '] 已调用但回读无内容');
+      } catch (e2) { log.push(path + ' [' + wm + '] 抛错：' + (e2.message || e2)); }
+    }
+  }
+  return { ok: false, detail: log.join('；') || '所有方法名/路径均未成功' };
+}
 
 function rhInit() {
   RH = GW_LoadRedheads();
@@ -37,7 +108,15 @@ function rhInit() {
   rhRenderList();
   rhLoadForm(RH_SEL);
   rhBind();
-  rhDbg('目录：' + GW_AddonDirPath() + '　模板数：' + RH.templates.length);
+  // 环境自检：直接把能力显示出来
+  var app = rhGetApp();
+  var env = '环境自检：Application=' + (app ? '有' : '无') +
+            '；FileSystem=' + (app && app.FileSystem ? '有' : '无') +
+            '；目录=' + GW_AddonDirPath() + '；模板数=' + RH.templates.length;
+  rhDbg(env);
+  if (!app || !app.FileSystem) {
+    rhBar('⚠ 弹窗未取得 WPS 文件对象（Application/FileSystem 缺失）。\n你现在改的参数仍可保存，但一键套红可能读不到——请把本行文字截图发给开发者。', 'err');
+  }
 }
 
 function rhRenderList() {
@@ -150,40 +229,15 @@ function rhBind() {
     var t = rhFind(RH_SEL);
     if (t && t.name !== RH_SEL) t.name = RH_SEL;
     var json = JSON.stringify(RH, null, 1);
-    var app = GW_GetApp();
-    var log = [];
-    var okPaths = [];
-    // 候选目录：?dir= 传入的 + 已知本机绝对路径兜底（避免弹窗拿不到 dir 时写不进去）
-    var dirs = [];
-    try { var d = GW_AddonDirPath(); if (d) dirs.push(d); } catch (e) {}
-    dirs.push('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/');
-    var uniq = {}; dirs = dirs.filter(function (x) { if (uniq[x]) return false; uniq[x] = 1; return true; });
-    // 写方法名候选
-    var methods = ['writeFileString', 'writeTextFile', 'writeFileAsText', 'writeFile'];
-    if (!app) log.push('Application 未取得');
-    else if (!app.FileSystem) log.push('FileSystem 对象不可用');
-    else {
-      for (var i = 0; i < dirs.length; i++) {
-        var path = dirs[i] + 'gw_redhead.json';
-        for (var j = 0; j < methods.length; j++) {
-          try {
-            if (typeof app.FileSystem[methods[j]] === 'function') {
-              app.FileSystem[methods[j]](path, json);
-              okPaths.push(path + ' [' + methods[j] + ']');
-              break;
-            }
-          } catch (e2) { log.push(path + ' ' + methods[j] + ' 失败：' + e2.message); }
-        }
-      }
-    }
-    // localStorage 兜底
+    // localStorage 兜底（至少本页刷新不丢）
     try { if (window.localStorage) window.localStorage.setItem('gw_redhead', json); } catch (e3) {}
-    var msg = okPaths.length
-      ? ('✅ 已保存到：\n' + okPaths.join('\n'))
-      : ('❌ 文件写入失败。诊断：\n' + log.join('\n') + '\n目录：' + dirs.join(' | '));
+    var res = rhWriteVerified(json);
+    var msg = res.ok
+      ? ('✅ 已保存并回读验证：' + res.detail + '\n现在点「一键套红」即可用新参数。')
+      : ('❌ 写入失败：' + res.detail + '\n请把本行截图发给开发者。');
+    rhBar(msg, res.ok ? 'ok' : 'err');
     rhDbg(msg);
-    alert(msg);
-    if (okPaths.length) { try { window.close(); } catch (e4) {} }
+    if (res.ok) { setTimeout(function () { try { window.close(); } catch (e4) {} }, 1200); }
   });
   rh$('btnCancel').addEventListener('click', function () {
     try { window.close(); } catch (e) {}

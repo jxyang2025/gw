@@ -35,7 +35,8 @@ function GW_OpenAddonDialog(page, title, w, h) {
   var CDN = 'https://jxyang2025.github.io/gw/WPSJS/';
   var u = CDN + page;
   var dir = GW_AddonDirPath();
-  if (dir) u += '?dir=' + encodeURIComponent(dir);
+  // 时间戳强制破缓存：WPS 弹窗内嵌浏览器会缓存托管 JS，导致改了设置页逻辑却不生效
+  u += (u.indexOf('?') >= 0 ? '&' : '?') + 'dir=' + encodeURIComponent(dir || '') + '&_t=' + Date.now();
   try {
     app.ShowDialog(u, title, w, h, true);
   } catch (e1) {
@@ -246,4 +247,33 @@ function GW_ApplyRedhead() {
     if (t.secrecy && t.secrecy !== '无') GW_SR_InsertStart(doc, t.secrecy);
     if (t.copyNo) GW_SR_InsertStart(doc, '份号 ' + t.copyNo);
   } catch (e) { alert('一键套红出错：' + (e && e.message ? e.message : e)); }
+}
+
+// —— 供套红设置弹窗通过 window.opener 调用：弹窗若拿不到 Application，委托主加载项写文件 ——
+// 返回 'OK:<path>' 表示写入并回读成功；否则返回错误信息字符串。
+function GW_ReceiveRedhead(json) {
+  try {
+    var app = GW_GetApp();
+    if (!app || !app.FileSystem) return 'ERR: 主加载项无 FileSystem';
+    var path = 'C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json';
+    // 套红引擎读的是 gw_redhead.json，两处必须一致
+    path = 'C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json';
+    var wm = ['writeFileString', 'writeTextFile', 'writeFileAsText', 'WriteFileString'];
+    var rm = ['readFileString', 'readTextFile', 'ReadFileString'];
+    var wrote = false, lastErr = '';
+    for (var i = 0; i < wm.length; i++) {
+      if (typeof app.FileSystem[wm[i]] !== 'function') continue;
+      try { app.FileSystem[wm[i]](path, json); wrote = true; break; }
+      catch (e) { lastErr = e.message || String(e); }
+    }
+    if (!wrote) return 'ERR: 写方法均失败 ' + lastErr;
+    for (var j = 0; j < rm.length; j++) {
+      if (typeof app.FileSystem[rm[j]] !== 'function') continue;
+      try {
+        var back = app.FileSystem[rm[j]](path);
+        if (back && String(back).indexOf('"templates"') >= 0) return 'OK:' + path;
+      } catch (e2) {}
+    }
+    return 'WROTE_NO_READBACK:' + path;
+  } catch (e3) { return 'ERR: ' + (e3.message || e3); }
 }

@@ -43,9 +43,15 @@
   button.link { border: none; color: #2f54eb; padding: 0 6px; }
   button.link:hover { text-decoration: underline; }
   .foot { padding-bottom: 4px; }
+  #savebar { position: fixed; left: 0; right: 0; top: 0; z-index: 9999; padding: 10px 16px;
+             font: 13px/1.5 "Microsoft YaHei", sans-serif; background: #fffbe6; color: #8a6d00;
+             border-bottom: 2px solid #ffe58f; display: none; white-space: pre-wrap; word-break: break-all; }
+  #savebar.ok { background: #f6ffed; color: #237804; border-bottom-color: #b7eb8f; }
+  #savebar.err { background: #fff2f0; color: #a8071a; border-bottom-color: #ffa39e; }
 </style>
 </head>
 <body>
+<div id="savebar"></div>
 <div id="dbg"></div>
 <div class="main">
   <div class="side">
