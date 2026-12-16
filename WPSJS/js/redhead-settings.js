@@ -116,12 +116,12 @@ function rhInit() {
   // 环境自检：无条件显示醒目横幅（带版本号，用来判断是否有缓存）
   var app = rhGetApp();
   var openerOK = !!(window.opener && typeof window.opener.GW_ReceiveRedhead === 'function');
-  var env = '【v7-文种红头参数】Application=' + (app ? '有' : '无') +
+  var env = '【v11-重复红头修复】Application=' + (app ? '有' : '无') +
             '；FileSystem=' + (app && app.FileSystem ? '有' : '无') +
             '；主通道opener=' + (openerOK ? '可用✓' : '不可用✗') +
             '；模板数=' + RH.templates.length;
   rhDbg(env);
-  rhBar(env + '\n改参数点「确定」后直接生效；若本行不是【v7】开头，说明页面被缓存，请关掉窗口重新点「套红设置」。', openerOK ? 'ok' : 'err');
+  rhBar(env + '\n改参数点「确定」后直接生效；若本行不是【v11】开头，说明页面被缓存，请关掉窗口重新点「套红设置」。', openerOK ? 'ok' : 'err');
 }
 
 function rhRenderList() {

@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v10-修复文本框红头重复）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v10-文本框红头修复】\n找到真凶：会议纪要红头是浮动文本框，重复套红会叠加；已修复，且机关名替换同步生效。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v11-按WordArt强制清理旧红头）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v11-重复红头彻底修复】\n旧红头是 WordArt 浮动文本框，上次只按文字匹配漏删；v11 改为按 WordArt 类型/名称强制清理，再套模板红头。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -402,28 +402,41 @@ function GW_SR_ClearOldImprint(doc, t) {
     return start;
   } catch (e) { return 0; }
 }
-// 清理旧红头文本框（Shape）：会议纪要等模板的红头是浮动文本框(Shape)，FormattedText 复制会带入。
-// 只删文字匹配红头关键词的 Shape，不碰用户的其它图形。倒序删避免索引变化。
-function GW_SR_ClearRedheadShapes(doc, t) {
-  var n = 0;
-  try {
+// 清理旧红头文本框（Shape）：会议纪要等模板的红头是浮动 WordArt(Shape type 17)。
+// v11：真机截图里右侧选择窗格出现两组 WordArt 10/11，说明旧红头文本框没有被删掉。
+// 之前只按文本框文字匹配关键词，WPSJS 下可能读不到 TextFrame.TextRange.Text，导致漏删。
+// 现在改为“WordArt 类型/名称优先，文字兜底”：红头必然是艺术字/文本Effect，
+// 因此按类型或名称清掉所有旧 WordArt；线条(Type 9)、图片等非文字图形保留。
+function GW_SR_IsRedheadShape(shp, t) {
+  var typ = -1, name = '', txt = '';
+  try { typ = parseInt(shp.Type, 10); } catch (eT) {}
+  try { name = String(shp.Name || ''); } catch (eN) {}
+  function norm(s) { return String(s || '').replace(/[\s　]/g, ''); }
+  try { txt = norm(shp.TextFrame.TextRange.Text); } catch (eX) {}
+  // WordArt/艺术字：直接判定为红头文本框（模板红头就是这种对象）
+  if (typ === 17) return true;
+  if (/^(WordArt|艺术字)/i.test(name)) return true;
+  // 文字兜底：普通文本框里若出现机关名/文种标识，也视为旧红头
+  if (txt) {
     var tokens = ['人民政府', '会议纪要', '委员会文件', '办公室文件', '委员会', '省政府', '国务院'];
     if (t) {
       if (t.organHead) tokens.push(t.organHead);
       if (t.organ) tokens.push(t.organ);
       if (t.organ2) tokens.push(t.organ2);
     }
-    function norm(s) { return String(s || '').replace(/[\s　]/g, ''); }
+    for (var k = 0; k < tokens.length; k++) {
+      if (txt.indexOf(norm(tokens[k])) >= 0) return true;
+    }
+  }
+  return false;
+}
+function GW_SR_ClearRedheadShapes(doc, t) {
+  var n = 0;
+  try {
     var cnt = doc.Shapes.Count;
     for (var i = cnt; i >= 1; i--) {
-      var shp = doc.Shapes.Item(i), txt = '';
-      try { txt = norm(shp.TextFrame.TextRange.Text); } catch (eT) { continue; }
-      if (!txt) continue;
-      var hit = false;
-      for (var k = 0; k < tokens.length; k++) {
-        if (txt.indexOf(norm(tokens[k])) >= 0) { hit = true; break; }
-      }
-      if (hit) { try { shp.Delete(); n++; } catch (eD) {} }
+      var shp = doc.Shapes.Item(i);
+      if (GW_SR_IsRedheadShape(shp, t)) { try { shp.Delete(); n++; } catch (eD) {} }
     }
   } catch (e) {}
   return n;
