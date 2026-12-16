@@ -112,6 +112,63 @@ function GW_GetRole(para, isFirst) {
 // 上下文识别：段落角色数组（含落款署名）+ 落款软回车拆分
 // ============================================================
 
+// ============================================================
+// 参数集（模板）应用：每次排版前把"当前模板"的参数合并进 GW_CONFIG
+// 参数集由"参数设置"对话框管理（gw_profiles.json）
+// ============================================================
+var __gwProfileName = '';
+function GW_ApplyCurrentProfile() {
+  try {
+    var p = (typeof GW_CurrentProfile === 'function') ? GW_CurrentProfile() : null;
+    if (!p || !p.config) return;
+    __gwProfileName = p.name || '';
+    var c = p.config;
+    var keys = ['marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'headerCm', 'footerCm',
+                'sizeTitle', 'sizeH1', 'sizeH2', 'sizeH3', 'sizeBody',
+                'fontTitle', 'fontH1', 'fontH2', 'fontH3', 'fontBody', 'fontAddressee', 'fontAscii',
+                'lineBody', 'lineTitle', 'firstLineChars'];
+    for (var i = 0; i < keys.length; i++) {
+      if (c[keys[i]] != null) GW_CONFIG[keys[i]] = c[keys[i]];
+    }
+    if (c.pageNumber) GW_CONFIG.pageNumber = c.pageNumber;
+    if (c.modules) GW_CONFIG.modules = c.modules;
+    if (c.fontTitleFallbacks && c.fontTitleFallbacks.length) GW_CONFIG.fontTitleFallbacks = c.fontTitleFallbacks;
+    __gwTitleFontCache = null;   // 字体可能被参数集改了，清缓存
+  } catch (e) { /* 参数集异常时按 config.js 默认参数排版 */ }
+}
+
+// —— 排版模块开关（false = 该模块不处理）——
+function GW_Mod() {
+  return (GW_CONFIG && GW_CONFIG.modules) || {};
+}
+
+// —— 行距：网格排版开 = 固定磅值；关 = 单倍行距 ——
+function GW_SetLineSpacing(pf, pts) {
+  try {
+    if (GW_Mod().grid === false) { pf.LineSpacingRule = wdLineSpaceSingle; pf.LineSpacing = 1; return; }
+    pf.LineSpacingRule = wdLineSpaceExactly;
+    pf.LineSpacing = pts;
+  } catch (e) { /* 忽略 */ }
+}
+
+// —— 修正标点：正文里夹在汉字间的半角 ; : , 转全角（Find 通配符，避免误伤数字/英文）——
+function GW_FixPunct(para) {
+  var pairs = [
+    ['([一-龥]);([一-龥])', '\x01；\x02'],
+    ['([一-龥]):([一-龥])', '\x01：\x02'],
+    ['([一-龥]),([一-龥])', '\x01，\x02']
+  ];
+  for (var i = 0; i < pairs.length; i++) {
+    try {
+      var rf = para.Range.Find;
+      rf.ClearFormatting();
+      rf.Replacement.ClearFormatting();
+      var rep = pairs[i][1].replace('\x01', '\\1').replace('\x02', '\\2');
+      rf.Execute(pairs[i][0], false, false, true, false, false, true, 1, false, rep, 2);
+    } catch (e) { /* 单段失败不中断 */ }
+  }
+}
+
 // —— 段落是否位于表格单元格内 ——
 // 表格单元格会被 doc.Paragraphs 一起枚举出来，其内容常短且居中，
 // 若不排除会被误判成"大标题"（小标宋二号），必须整体跳过不排版。
@@ -163,15 +220,18 @@ function GW_ComputeRoles(paras, allowFirstTitle) {
       // 表格题注：跳过"大标题"判断（居中短句容易误判）
       if (GW_IsTableCaption(paras.Item(i), txt, i < n && inTable[i])) {
         role = ROLE.TABLE_CAPTION;
-      } else if (role !== ROLE.TABLE_CAPTION) {
-        // 主送机关（抬头）位于标题之后、正文之前：以冒号结尾的短段
-        if (role === ROLE.BODY && !bodyStarted && GW_IsAddresseeText(txt)) {
+      } else {
+        // 模块开关：抬头关闭时该段不处理（保持原文格式）
+        if (role === ROLE.BODY && !bodyStarted && GW_Mod().addressee !== false && GW_IsAddresseeText(txt)) {
           role = ROLE.ADDRESSEE;
         }
         if (role === ROLE.BODY) bodyStarted = true;
       }
       firstSeen = true;
     }
+    // 模块开关：落款/附件关闭时保持原文格式不处理
+    if ((role === ROLE.SIGN_NAME || role === ROLE.SIGN_DATE) && GW_Mod().sign === false) role = ROLE.SKIP;
+    if (role === ROLE.ATTACH && GW_Mod().attach === false) role = ROLE.SKIP;
     roles.push(role);
   }
   // 落款署名：日期段之前的最近非空段（短、无句末/逗号标点、非序号标题）
@@ -181,7 +241,7 @@ function GW_ComputeRoles(paras, allowFirstTitle) {
     while (j >= 0 && roles[j] === ROLE.EMPTY) j--;
     if (j >= 0 && roles[j] === ROLE.BODY) {
       var t = GW_CleanText(paras.Item(j + 1).Range.Text).trim();
-      if (t.length <= GW_RULES.signMaxLen && !/[。；;，,：:]/.test(t)) {
+      if (t.length <= GW_RULES.signMaxLen && !/[。；;，,：:]/.test(t) && GW_Mod().sign !== false) {
         roles[j] = ROLE.SIGN_NAME;
       }
     }
@@ -268,38 +328,38 @@ function GW_ApplyRole(para, role, prevRole) {
     case ROLE.TITLE:
       GW_SetFont(range, GW_PickTitleFont(), c.sizeTitle, false, null);
       pf.Alignment = wdAlignParagraphCenter;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineTitle;
+      GW_SetLineSpacing(pf, c.lineTitle);
       pf.FirstLineIndent = 0;
       break;
     case ROLE.H1:
       GW_SetFont(range, c.fontH1, c.sizeH1, false, null);
       pf.Alignment = wdAlignParagraphLeft;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       break;
     case ROLE.H2:
       GW_SetFont(range, c.fontH2, c.sizeH2, false, null);
       pf.Alignment = wdAlignParagraphLeft;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       break;
     case ROLE.H3:
       GW_SetFont(range, c.fontH3, c.sizeH3, true, null);
       pf.Alignment = wdAlignParagraphLeft;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       break;
     case ROLE.H4:
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphLeft;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       break;
     case ROLE.ADDRESSEE:
       // 主送机关（抬头）：顶格、楷体_GB2312 三号、固定 28 磅、无缩进
       GW_SetFont(range, c.fontAddressee, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphLeft;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       try { pf.CharacterUnitFirstLineIndent = 0; } catch (e7) { /* 忽略 */ }
       try { pf.LeftIndent = 0; } catch (e8) { /* 忽略 */ }
@@ -308,23 +368,31 @@ function GW_ApplyRole(para, role, prevRole) {
     case ROLE.TABLE_CAPTION:
       // 表格题注：按正文字体字号（仿宋_GB2312 三号 / 固定28磅），保留原对齐，不缩进
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       try { pf.CharacterUnitFirstLineIndent = 0; } catch (e10) { /* 忽略 */ }
       break;
     case ROLE.TABLE:
-      return;   // 表格内单元格：保持原样，不做任何排版
+      // 表格排版开关：关 = 保持单元格原样；开 = 单元格文字重排为仿宋三号（保留原对齐）
+      if (GW_Mod().table === false) return;
+      GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
+      GW_SetLineSpacing(pf, c.lineBody);
+      pf.FirstLineIndent = 0;
+      try { pf.CharacterUnitFirstLineIndent = 0; } catch (eT0) { /* 忽略 */ }
+      return;
+    case ROLE.SKIP:
+      return;   // 模块关闭：保持原文格式
     case ROLE.ATTACH:
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphLeft;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       break;
     case ROLE.SIGN_NAME:
       // 发文机关署名：右对齐、右空二字（GB/T 9704 7.3.5）
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphRight;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       GW_SetRightChars(pf, 2);
       break;
@@ -332,7 +400,7 @@ function GW_ApplyRole(para, role, prevRole) {
       // 成文日期：右对齐、右空四字
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphRight;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
       GW_SetRightChars(pf, 4);
       break;
@@ -340,7 +408,7 @@ function GW_ApplyRole(para, role, prevRole) {
     default:
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphJustify;
-      pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = c.lineBody;
+      GW_SetLineSpacing(pf, c.lineBody);
       try { pf.CharacterUnitFirstLineIndent = c.firstLineChars; }
       catch (e) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
@@ -355,6 +423,7 @@ function GW_ApplyRole(para, role, prevRole) {
 
 // —— 设置页面（每节）——
 function GW_SetupPage(doc) {
+  if (GW_Mod().pageSetup === false) return;   // 页面设置模块关闭：不动页边距
   var app = GW_GetApp();
   var c = GW_CONFIG;
   var secs = doc.Sections;
@@ -364,6 +433,11 @@ function GW_SetupPage(doc) {
     ps.BottomMargin = GW_Cm(app, c.marginBottom);
     ps.LeftMargin   = GW_Cm(app, c.marginLeft);
     ps.RightMargin  = GW_Cm(app, c.marginRight);
+    try { ps.HeaderDistance = GW_Cm(app, c.headerCm != null ? c.headerCm : 1.5); } catch (eH) { /* 忽略 */ }
+    // 页脚距由页码模块按"一字线距版心 7mm"设置；页码关闭时用参数集的页脚距
+    if (GW_Mod().pageNumbers === false) {
+      try { ps.FooterDistance = GW_Cm(app, c.footerCm != null ? c.footerCm : 2.8); } catch (eF) { /* 忽略 */ }
+    }
   }
 }
 
@@ -428,6 +502,7 @@ function GW_BuildFooter(ft, isOdd, cfg) {
 
 // —— 按国标设置全文页码（每节）——
 function GW_SetupPageNumbers(doc) {
+  if (GW_Mod().pageNumbers === false) return;   // 页码模块关闭
   var app = GW_GetApp();
   var cfg = GW_CONFIG.pageNumber || {};
   if (cfg.enable === false) return;
@@ -456,6 +531,7 @@ function GW_SetupPageNumbers(doc) {
 // ============================================================
 function GW_FormatAll() {
   GW_ClearErrors();
+  GW_ApplyCurrentProfile();   // 应用当前模板参数集
   var doc = GW_GetDoc();
   if (!doc) { alert('请先打开一篇 Word/WPS 文档。'); return; }
   var cnt = 0;
@@ -468,8 +544,10 @@ function GW_FormatAll() {
     for (var i = 1; i <= paras.Count; i++) {
       try {
         var role = roles[i - 1];
-        if (!role || role === ROLE.EMPTY || role === ROLE.TABLE) continue;
-        GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
+        if (!role || role === ROLE.EMPTY || role === ROLE.SKIP) continue;
+        if (role !== ROLE.TABLE) GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
+        else GW_ApplyRole(paras.Item(i), role, null);   // 表格排版开：重排单元格
+        if (role === ROLE.BODY && GW_Mod().punctFix) GW_FixPunct(paras.Item(i));
         cnt++;
       } catch (e) { GW_LogError('第 ' + i + ' 段', e); }
     }
@@ -486,6 +564,7 @@ function GW_FormatAll() {
 // ============================================================
 function GW_QuickFormat() {
   GW_ClearErrors();
+  GW_ApplyCurrentProfile();   // 应用当前模板参数集
   var app = GW_GetApp();
   var doc = GW_GetDoc();
   if (!doc) { alert('请先打开一篇 Word/WPS 文档。'); return; }
@@ -502,8 +581,10 @@ function GW_QuickFormat() {
     for (var i = 1; i <= paras.Count; i++) {
       try {
         var role = roles[i - 1];
-        if (!role || role === ROLE.EMPTY || role === ROLE.TABLE) continue;
-        GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
+        if (!role || role === ROLE.EMPTY || role === ROLE.SKIP) continue;
+        if (role !== ROLE.TABLE) GW_ApplyRole(paras.Item(i), role, i > 1 ? roles[i - 2] : null);
+        else GW_ApplyRole(paras.Item(i), role, null);   // 表格排版开：重排单元格
+        if (role === ROLE.BODY && GW_Mod().punctFix) GW_FixPunct(paras.Item(i));
         cnt++;
       } catch (e) { GW_LogError('选中第 ' + i + ' 段', e); }
     }
@@ -521,6 +602,7 @@ function GW_QuickFormat() {
 // ============================================================
 function GW_Check() {
   GW_ClearErrors();
+  GW_ApplyCurrentProfile();   // 校验时同样按当前模板参数为准
   var app = GW_GetApp();
   var doc = GW_GetDoc();
   if (!doc) { alert('请先打开一篇 Word/WPS 文档。'); return; }
@@ -551,7 +633,7 @@ function GW_Check() {
       var para = paras.Item(i);
       var t = GW_CleanText(para.Range.Text).trim();
       var role = roles[i - 1];
-      if (role === ROLE.TABLE || role === ROLE.TABLE_CAPTION) continue;   // 表格内容不按正文查
+      if (role === ROLE.TABLE || role === ROLE.TABLE_CAPTION || role === ROLE.SKIP) continue;   // 表格内容/模块关闭段不按正文查
       if (role === ROLE.ADDRESSEE) {
         var fa = para.Range.Font, pfa = para.Format;
         if (fa.NameFarEast !== c.fontAddressee) {

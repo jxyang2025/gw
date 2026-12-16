@@ -20,6 +20,14 @@
                   onAction="OnAction" getImage="GetImage"
                   getEnabled="OnGetEnabled" getVisible="OnGetVisible"
                   supertip="把全文颜色恢复为黑色（救急用）"/>
+          <button id="btnNewDoc" label="新建公文" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="从公文模板（报告/通知/请示/函等 15 种 dotx）按文种新建文档"/>
+          <button id="btnSettings" label="参数设置" size="large"
+                  onAction="OnAction" getImage="GetImage"
+                  getEnabled="OnGetEnabled" getVisible="OnGetVisible"
+                  supertip="一键排版自定义参数设置：页边距/字体/排版模块开关，可按文种保存多套参数集"/>
         </group>
       </tab>
     </tabs>

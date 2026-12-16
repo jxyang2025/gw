@@ -20,6 +20,28 @@ function GW_ControlId() {
   return '';
 }
 
+// 打开加载项的网页对话框（参数设置 / 新建公文）
+// 真机结论（WPS 12.1.0.21915）：
+//   ① ShowDialog 加载 file:// 或 data: 页面 → 沙箱拦截，弹窗空白；
+//   ② CreateTaskPane（任务窗格）本地/https 页面均不渲染内容；
+//   ③ ShowDialog 加载 https:// 页面 → 正常渲染（思享排版助手即此方案）。
+// 故设置页托管在本仓库，经 jsDelivr CDN 直链打开；本地加载项目录
+// 通过 ?dir= 传给页面，页面用 Application.FileSystem 读写 gw_profiles.json。
+function GW_OpenAddonDialog(page, title, w, h) {
+  var app = GW_GetApp();
+  if (!app) { alert('无法连接 WPS，请重试。'); return; }
+  var CDN = 'https://cdn.jsdelivr.net/gh/jxyang2025/gw@main/WPSJS/';
+  var u = CDN + page;
+  var dir = GW_AddonDirPath();
+  if (dir) u += '?dir=' + encodeURIComponent(dir);
+  try {
+    app.ShowDialog(u, title, w, h, true);
+  } catch (e1) {
+    alert('打开窗口失败：' + (e1 && e1.message ? e1.message : e1) +
+          '\n（该窗口需要联网加载页面；若多次失败可临时改 js/config.js 后重启 WPS）');
+  }
+}
+
 // 按钮点击：按控件 Id 分发。WPS 要求回调同步并 return true，否则静默失败。
 function OnAction(control) {
   var id = GW_ControlId.apply(null, arguments);
@@ -29,6 +51,8 @@ function OnAction(control) {
       case 'btnFormatAll':     GW_FormatAll();      break;
       case 'btnQuickFormat':   GW_QuickFormat();    break;
       case 'btnCheck':         GW_Check();          break;
+      case 'btnSettings':      GW_OpenAddonDialog('settings.html', '一键排版自定义参数设置', 940, 660); break;
+      case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
         alert('已尝试把全文（含页眉页脚）字体颜色恢复为黑色。');
@@ -60,7 +84,9 @@ function GetImage(control) {
     btnFormatAll:   'images/format.svg',
     btnQuickFormat: 'images/quick.svg',
     btnCheck:       'images/check.svg',
-    btnRestoreColor:'images/color.svg'
+    btnRestoreColor:'images/color.svg',
+    btnSettings:    'images/settings.svg',
+    btnNewDoc:      'images/newdoc.svg'
   };
   return map[id] || 'images/format.svg';
 }

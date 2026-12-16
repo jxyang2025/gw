@@ -17,6 +17,23 @@ var GW_CONFIG = {
   marginLeft:   2.8,
   marginRight:  2.6,
 
+  // 页眉/页脚距边界（厘米）：模板实测值为 1.5 / 2.8；
+  // 页码一字线上缘距版心下边缘 7mm 用 2.46，故页码距离单独由 pageNumber.footerDistanceCm 控制
+  headerCm: 1.5,
+  footerCm: 2.8,
+
+  // 排版模块开关（"参数设置"对话框可改；false = 该模块不处理，保持文档原样）
+  modules: {
+    grid:      true,   // 网格排版：固定行距 28 磅（false = 不改行距）
+    pageSetup: true,   // 页面设置：页边距/页眉页脚距（false = 不动页面设置）
+    pageNumbers: true, // 国标页码
+    addressee: true,   // 抬头（主送机关）排版
+    sign:      true,   // 落款排版
+    attach:    true,   // 附件说明排版
+    table:     false,  // 表格排版：true = 表格内文字也重排为仿宋三号（默认 false 保持表格原样）
+    punctFix:  false   // 修正标点：正文里的半角分号/冒号/逗号（夹在汉字间）转全角
+  },
+
   // 字号（磅）：二号=22 三号=16 四号=14
   sizeTitle:  22,
   sizeH1:     16,
@@ -82,5 +99,52 @@ var ROLE = {
   ADDRESSEE: 'addressee',
   TABLE: 'table', TABLE_CAPTION: 'table_caption',
   ATTACH: 'attach', SIGN_NAME: 'sign_name', SIGN_DATE: 'sign_date',
-  SIGN: 'sign_date', BODY: 'body', EMPTY: 'empty'
+  SIGN: 'sign_date', BODY: 'body', EMPTY: 'empty', SKIP: 'skip'
 };
+
+/* ============================================================
+ * 文种模板预置参数集（模仿思享"当前模板"）
+ * 依据桌面《公文模板》16 个 dotx 实测提取：14 个文种均为国标版心
+ * （上3.7/下3.5/左2.8/右2.6/页眉1.5/页脚2.8），会议纪要左右 2.7。
+ * 用户可在"参数设置"对话框里新增/改名/删除/另存为自己的参数集，
+ * 全部保存在加载项目录 gw_profiles.json。
+ * ============================================================ */
+var GW_TEMPLATE_DIR = 'C:/Users/admin/Desktop/公文模板/';
+
+function GW_CloneObj(o) {
+  if (Object.prototype.toString.call(o) === '[object Array]') {
+    var a = [];
+    for (var i = 0; i < o.length; i++) a.push(GW_CloneObj(o[i]));
+    return a;
+  }
+  var r = {};
+  for (var k in o) {
+    if (o[k] && typeof o[k] === 'object') r[k] = GW_CloneObj(o[k]);
+    else r[k] = o[k];
+  }
+  return r;
+}
+
+// 由当前 GW_CONFIG 派生一份"默认参数集"（不含 debug 运行开关）
+function GW_DefaultProfileConfig() {
+  var c = GW_CloneObj(GW_CONFIG);
+  delete c.debug;
+  return c;
+}
+
+var GW_SPECIES = ['报告', '公报', '公告', '函', '会议纪要', '决定', '决议', '命令',
+                  '批复', '请示', '通报', '通告', '通知', '议案', '意见'];
+
+var GW_PRESETS = [];
+GW_PRESETS.push({ name: '国标默认', builtin: true, config: GW_DefaultProfileConfig() });
+(function () {
+  // 会议纪要：模板实测左右 2.7、页眉距 3.7（版头位于页眉区）
+  var c = GW_DefaultProfileConfig();
+  c.marginLeft = 2.7; c.marginRight = 2.7; c.headerCm = 3.7;
+  GW_PRESETS.push({ name: '会议纪要', builtin: true, template: GW_TEMPLATE_DIR + '会议纪要.dotx', config: c });
+})();
+for (var _gwI = 0; _gwI < GW_SPECIES.length; _gwI++) {
+  var _gwName = GW_SPECIES[_gwI];
+  if (_gwName === '会议纪要') continue;
+  GW_PRESETS.push({ name: _gwName, builtin: true, template: GW_TEMPLATE_DIR + _gwName + '.dotx', config: GW_DefaultProfileConfig() });
+}

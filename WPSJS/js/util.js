@@ -126,3 +126,109 @@ function GW_RestoreColor() {
   } catch (e3) { GW_LogError('恢复页眉页脚颜色', e3); }
   return true;
 }
+
+/* ============================================================
+ * 参数集（模板）持久化 —— 供"参数设置"对话框与排版引擎共用
+ * 存储位置：加载项目录/gw_profiles.json（Application.FileSystem）
+ * 读写失败时降级到 localStorage（key: gw_profiles）。
+ * ============================================================ */
+
+// —— 加载项目录：
+//   本地页面（file://）→ 由 location.href 推导；
+//   托管对话框页（https）→ 由打开时的 ?dir= 参数带入（ribbon.js 拼在 URL 上）；
+//   都取不到时返回空串（此时参数集退化为 localStorage）。
+function GW_AddonDirPath() {
+  try {
+    // 1) 优先取 ?dir= 参数（托管对话框页由 ribbon.js 传入本地加载项目录）
+    if (typeof location !== 'undefined' && location.search) {
+      var m = String(location.search).match(/[?&]dir=([^&]+)/);
+      if (m) {
+        var d = decodeURIComponent(m[1]).replace(/\\/g, '/');
+        if (!/\/$/.test(d)) d += '/';
+        return d;
+      }
+    }
+    // 2) file:// 页面：从自身路径推导
+    var href = (typeof location !== 'undefined' && location.href) ? String(location.href) : '';
+    if (/^file:\/\//i.test(href)) {
+      var p = decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/[?#].*$/, ''));
+      p = p.replace(/\\/g, '/').replace(/[^/]*$/, '');   // 去掉文件名，留目录（含结尾斜杠）
+      return p;
+    }
+    return '';
+  } catch (e) { return ''; }
+}
+
+function GW_ProfilePath() {
+  var dir = GW_AddonDirPath();
+  return dir ? dir + 'gw_profiles.json' : '';
+}
+
+// —— FileSystem 读文本（多方法名兼容）——
+function GW_FSReadText(path) {
+  if (!path) return null;
+  var app = GW_GetApp();
+  if (!app || !app.FileSystem) return null;
+  var names = ['readFileString', 'readTextFile', 'readFileAsText'];
+  for (var i = 0; i < names.length; i++) {
+    try {
+      if (typeof app.FileSystem[names[i]] === 'function') {
+        var t = app.FileSystem[names[i]](path);
+        if (t != null && t !== '') return String(t);
+        return null;
+      }
+    } catch (e) { /* 试下一个方法名 */ }
+  }
+  return null;
+}
+
+// —— FileSystem 写文本 ——
+function GW_FSWriteText(path, text) {
+  if (!path) return false;
+  var app = GW_GetApp();
+  if (!app || !app.FileSystem) return false;
+  var names = ['writeFileString', 'writeTextFile', 'writeFileAsText'];
+  for (var i = 0; i < names.length; i++) {
+    try {
+      if (typeof app.FileSystem[names[i]] === 'function') {
+        app.FileSystem[names[i]](path, text);
+        return true;
+      }
+    } catch (e) { /* 试下一个方法名 */ }
+  }
+  return false;
+}
+
+var GW_PROFILES_LS_KEY = 'gw_profiles';
+
+// —— 读取全部参数集；无文件时用 GW_PRESETS 预置 ——
+function GW_LoadProfiles() {
+  var raw = GW_FSReadText(GW_ProfilePath());
+  if (!raw) {
+    try { raw = window.localStorage ? window.localStorage.getItem(GW_PROFILES_LS_KEY) : null; } catch (e1) { raw = null; }
+  }
+  if (raw) {
+    try {
+      var obj = JSON.parse(raw);
+      if (obj && obj.profiles && obj.profiles.length) return obj;
+    } catch (e2) { /* 损坏则重建 */ }
+  }
+  return { version: 1, current: '国标默认', profiles: GW_CloneObj(GW_PRESETS) };
+}
+
+// —— 保存参数集（文件优先，localStorage 兜底，返回是否落盘成功）——
+function GW_SaveProfiles(obj) {
+  var text = JSON.stringify(obj, null, 1);
+  var ok = GW_FSWriteText(GW_ProfilePath(), text);
+  try { if (window.localStorage) window.localStorage.setItem(GW_PROFILES_LS_KEY, text); } catch (e) { /* 忽略 */ }
+  return ok;
+}
+
+// —— 取当前生效的参数集对象（找不到就用第一个；找不到预置就新建一个）——
+function GW_CurrentProfile() {
+  var st = GW_LoadProfiles();
+  for (var i = 0; i < st.profiles.length; i++) {
+    if (st.profiles[i].name === st.current) return st.profiles[i];
+  }
+  return st.profiles[0];
+}

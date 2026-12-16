@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>新建公文</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font: 13px/1.6 "Microsoft YaHei", sans-serif; color: #333; background: #f5f6f8; }
+  .wrap { padding: 14px 18px; }
+  h3 { font-size: 14px; margin-bottom: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .doc { background: #fff; border: 1px solid #e3e6ee; border-radius: 8px; padding: 12px 6px; text-align: center; cursor: pointer; }
+  .doc:hover { border-color: #2f54eb; box-shadow: 0 2px 8px rgba(47,84,235,.15); }
+  .doc .ico { width: 34px; height: 34px; margin: 0 auto 6px; border-radius: 6px; background: #eef2ff; color: #2f54eb; font-size: 16px; line-height: 34px; }
+  .doc .nm { font-weight: 600; }
+  .hint { color: #999; font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h3>从公文模板新建 —— 选择文种</h3>
+  <div class="grid" id="list"></div>
+  <div class="hint" id="hint">点击文种即按桌面《公文模板》里的对应 dotx 模板新建文档；缺失的模板会提示。</div>
+</div>
+<script src="./js/util.js"></script>
+<script src="./js/config.js"></script>
+<script src="./js/newdoc.js"></script>
+</body>
+</html>
