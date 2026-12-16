@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v8-模板红头）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v8-模板红头】\n一键套红改为直接套用所选文种 dotx 的真实红头，正文保持不变。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v9-修复重复红头）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v9-修复重复红头】\n重复点一键套红不再叠加两个红头；本机已验证。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -317,25 +317,49 @@ function GW_SR_FindTitlePara(doc) {
 }
 // 判断当前文档开头已有红头段数（0=无）——用于套红前清掉旧红头
 function GW_SR_OldHeadEnd(doc, t) {
-  var known = {}, vals = [t.organHead, t.organ, t.organ2, t.docNo];
-  for (var k = 0; k < vals.length; k++) if (vals[k]) known[String(vals[k]).replace(/\s/g, '')] = 1;
-  var end = 0;
-  for (var i = 1; i <= Math.min(doc.Paragraphs.Count, 15); i++) {
+  // 识别文档开头已有的红头区（含前导空段、红色大字段、发文字号、密级紧急度）。
+  // 关键：前导空段要跳过而不是中止，否则像"空段+空段+红头"这种模板结构识别不到，
+  // 重复套红时会叠加成两个红头（真机验证过）。
+  var end = 0, seenBig = false;
+  for (var i = 1; i <= Math.min(doc.Paragraphs.Count, 20); i++) {
     var p = doc.Paragraphs.Item(i);
     var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
     var col = 0, sz = 0;
     try { col = p.Range.Font.Color; } catch (e) {}
     try { sz = p.Range.Font.Size; } catch (e) {}
-    var yes = false;
-    if (!txt) yes = true;
-    else if (known[txt.replace(/\s/g, '')]) yes = true;
-    else if (/^(份号|秘密|机密|绝密|特急|加急)/.test(txt)) yes = true;
-    else if (/〔|\[/.test(txt) && /号/.test(txt)) yes = true;
-    else if (col === 255 && sz >= 20) yes = true;
-    if (yes) { end = i; continue; }
-    break;
+    if (col === 255 && sz >= 26) { seenBig = true; end = i; continue; }   // 红色大字机关名
+    if (/〔|\[/.test(txt) && /号/.test(txt)) { seenBig = true; end = i; continue; } // 发文字号
+    if (/^(份号|秘密|机密|绝密|特急|加急)/.test(txt)) { seenBig = true; end = i; continue; }
+    if (!txt) { end = i; continue; }   // 空段：先记为候选，继续往后扫
+    break;                              // 遇到有文字但非红头特征＝正文，停止
   }
   return end;
+}
+// 删除文档开头已有红头区（在套红主入口统一调用，模板移植/降级重画两条路径都先清理，避免叠加）
+function GW_SR_ClearOldHead(doc, t) {
+  try {
+    var end = GW_SR_OldHeadEnd(doc, t);
+    if (end > 0) doc.Range(doc.Paragraphs.Item(1).Range.Start, doc.Paragraphs.Item(end).Range.End).Delete();
+    return end;
+  } catch (e) { return 0; }
+}
+// 清理文末旧版记（抄送/制发机关/印发日期连续段，避免重复套红产生多份版记）
+function GW_SR_ClearOldImprint(doc, t) {
+  try {
+    var vals = [t.cc, t.issueOrgan, t.issueDate], keys = ['抄送', '印发'];
+    var n = doc.Paragraphs.Count, start = 0;
+    for (var i = n; i >= Math.max(1, n - 8); i--) {
+      var txt = String(doc.Paragraphs.Item(i).Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
+      var yes = false;
+      for (var k = 0; k < vals.length; k++) if (vals[k] && txt === vals[k]) yes = true;
+      if (/^抄送/.test(txt) || /印发$/.test(txt) || /(办公室|人民政府|委员会)$/.test(txt)) yes = true;
+      if (yes) start = i;
+      else if (!txt) { /* 版记间空段跳过 */ }
+      else break;
+    }
+    if (start > 0) doc.Range(doc.Paragraphs.Item(start).Range.Start, doc.Content.End - 1).Delete();
+    return start;
+  } catch (e) { return 0; }
 }
 // 主入口：返回 true=模板移植成功（调用方直接 return）；false=降级重画
 function GW_SR_ApplyFromTemplate(app, doc, t) {
@@ -378,11 +402,9 @@ function GW_ApplyRedhead() {
   if (!app || !doc) { alert('请先打开要套红的公文文档。'); return; }
   var t = GW_CurrentRedhead();
   if (!t) { alert('没有可用的套红模板，请先在「套红设置」里新增。'); return; }
-  try {
-    var first = String(doc.Paragraphs.Item(1).Range.Text).replace(/[\r\n\x07]/g, '');
-    var headName = t.organHead || t.organ || '';
-    if (headName && first === headName) { alert('本文档看起来已经套红过了。如需重来，请先删掉开头红头区。'); return; }
-  } catch (e0) {}
+  // v9修复：先清理开头旧红头 + 文末旧版记（两条路径统一，重复点击只会重套一次，不再叠加成两个红头）
+  var cleared = 0;
+  try { cleared = GW_SR_ClearOldHead(doc, t); GW_SR_ClearOldImprint(doc, t); } catch (eC) {}
   // 先按"模板类型"套用对应文种的版心（页边距/页眉距），正文内容不变
   try { GW_SR_ApplyTemplatePage(doc, t.type); } catch (ePg) {}
   // v8：优先走"模板红头移植"——把所选文种 dotx 的红头区带格式复制进来，100%还原模板效果
