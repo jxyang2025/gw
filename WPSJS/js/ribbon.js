@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v11-按WordArt强制清理旧红头）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v11-重复红头彻底修复】\n旧红头是 WordArt 浮动文本框，上次只按文字匹配漏删；v11 改为按 WordArt 类型/名称强制清理，再套模板红头。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v12-联合发文多行红头修复）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v12-联合发文红头修复】\n修复两类残留：①决定.dotx 的多行机关红头是普通红色段落，旧清理只认颜色+字号会漏删，v12 改为字号/颜色/机关名任一命中即清理；②多行机关名不再合并塞进首行导致折行。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -282,10 +282,16 @@ function GW_SR_SetParaText(para, text) {
     try { para.Range.Text = text; return true; } catch (e2) { return false; }
   }
 }
-// 在模板红头区里按"角色"替换占位文字：第一红色大字=发文机关，第二红色大字=文种标识，含〔〕号=发文字号
+function GW_SR_NormCmp(s) { return String(s == null ? '' : s).replace(/[\s　·、,，.。]/g, ''); }
+// 在模板红头区里按"角色"替换占位文字：第一红色大字=发文机关，第二红色大字=文种标识，含〔〕号=发文字号。
+// v12：决定.dotx 这类联合发文模板红色大字段有多行（共青团省委/省教育厅/省少工委）。
+// 若 organHead 已包含该行名称（用户从预设带入的合并串），就保留模板原行，不再把三个机关名塞进第一段导致折行。
 function GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t) {
   var paras = tplDoc.Paragraphs, redCount = 0;
   var organSet = t.organHead || t.organ || '';
+  var organCmp = GW_SR_NormCmp(organSet);
+  var kindSet = t.organ2 || '';
+  var kindCmp = GW_SR_NormCmp(kindSet);
   for (var i = 1; i < endPara; i++) {
     var p = paras.Item(i);
     var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
@@ -293,11 +299,16 @@ function GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t) {
     try { sz = p.Range.Font.Size; } catch (e) {}
     try { col = p.Range.Font.Color; } catch (e) {}
     if (!txt) continue;
+    var pCmp = GW_SR_NormCmp(txt);
     if (/〔|\[/.test(txt) && /号/.test(txt)) { if (t.docNo) GW_SR_SetParaText(p, t.docNo); }
     else if (col === 255 || sz >= 26) {
       redCount++;
-      if (redCount === 1 && organSet) GW_SR_SetParaText(p, organSet);
-      else if (redCount >= 2 && t.organ2) GW_SR_SetParaText(p, t.organ2);
+      if (redCount === 1 && organSet) {
+        if (!(organCmp && pCmp && organCmp.indexOf(pCmp) >= 0)) GW_SR_SetParaText(p, organSet);
+      } else if (redCount >= 2 && kindSet) {
+        if (!(kindCmp && pCmp && (kindCmp.indexOf(pCmp) >= 0 || pCmp.indexOf(kindCmp) >= 0))) GW_SR_SetParaText(p, kindSet);
+      }
+      // 第三行及以后：无 organ2 时保留模板原机关名，避免合并串折行
     }
   }
 }
@@ -356,19 +367,26 @@ function GW_SR_FindTitlePara(doc) {
   }
   return 0;
 }
-// 判断当前文档开头已有红头段数（0=无）——用于套红前清掉旧红头
+// 判断当前文档开头已有红头段数（0=无）——用于套红前清掉旧红头。
+// v12：决定.dotx 这类联合发文红头是普通红色段落，字号42；WPSJS 下 Font.Color 可能不是255。
+// 因此判定放宽为“红色 或 字号>=26 或 文字命中当前模板机关名”，不再强制 col===255 && sz>=26。
 function GW_SR_OldHeadEnd(doc, t) {
-  // 识别文档开头已有的红头区（含前导空段、红色大字段、发文字号、密级紧急度）。
-  // 关键：前导空段要跳过而不是中止，否则像"空段+空段+红头"这种模板结构识别不到，
-  // 重复套红时会叠加成两个红头（真机验证过）。
-  var end = 0, seenBig = false;
-  for (var i = 1; i <= Math.min(doc.Paragraphs.Count, 20); i++) {
+  var end = 0, seenBig = false, tokens = [];
+  function addTok(s) { s = GW_SR_NormCmp(s); if (s && tokens.indexOf(s) < 0) tokens.push(s); }
+  if (t) { addTok(t.organHead); addTok(t.organ); addTok(t.organ2); }
+  for (var i = 1; i <= Math.min(doc.Paragraphs.Count, 30); i++) {
     var p = doc.Paragraphs.Item(i);
     var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
     var col = 0, sz = 0;
     try { col = p.Range.Font.Color; } catch (e) {}
-    try { sz = p.Range.Font.Size; } catch (e) {}
-    if (col === 255 && sz >= 26) { seenBig = true; end = i; continue; }   // 红色大字机关名
+    try { sz = p.Range.Font.Size; } catch (e2) {}
+    var pCmp = GW_SR_NormCmp(txt);
+    var tokenHit = false;
+    for (var k = 0; k < tokens.length; k++) {
+      if (pCmp && tokens[k].indexOf(pCmp) >= 0) { tokenHit = true; break; }
+    }
+    // 红色大字（字号>=26 或颜色为红）或机关名命中：视为旧红头行
+    if (((col === 255 || sz >= 26 || tokenHit) && txt)) { seenBig = true; end = i; continue; }
     if (/〔|\[/.test(txt) && /号/.test(txt)) { seenBig = true; end = i; continue; } // 发文字号
     if (/^(份号|秘密|机密|绝密|特急|加急)/.test(txt)) { seenBig = true; end = i; continue; }
     if (!txt) { end = i; continue; }   // 空段：先记为候选，继续往后扫
@@ -377,12 +395,21 @@ function GW_SR_OldHeadEnd(doc, t) {
   return end;
 }
 // 删除文档开头已有红头区（在套红主入口统一调用，模板移植/降级重画两条路径都先清理，避免叠加）
+// v12：WPSJS 下 Range.Delete() 可能静默不生效，失败时降级 Range.Text=''。
 function GW_SR_ClearOldHead(doc, t) {
   try {
     var end = GW_SR_OldHeadEnd(doc, t);
-    if (end > 0) doc.Range(doc.Paragraphs.Item(1).Range.Start, doc.Paragraphs.Item(end).Range.End).Delete();
+    if (end > 0) {
+      var r = doc.Range(doc.Paragraphs.Item(1).Range.Start, doc.Paragraphs.Item(end).Range.End);
+      GW_SR_DeleteDocRange(doc, r);
+    }
     return end;
   } catch (e) { return 0; }
+}
+function GW_SR_DeleteDocRange(doc, r) {
+  try { r.Delete(); return true; } catch (e) {}
+  try { r.Text = ''; return true; } catch (e2) {}
+  return false;
 }
 // 清理文末旧版记（抄送/制发机关/印发日期连续段，避免重复套红产生多份版记）
 function GW_SR_ClearOldImprint(doc, t) {
@@ -461,7 +488,7 @@ function GW_SR_ApplyFromTemplate(app, doc, t) {
     if (!fmt) { GW_SR_LAST_ERR = 'FormattedText 不可用'; return false; }
     var oldEnd = GW_SR_OldHeadEnd(doc, t);
     if (oldEnd > 0) {
-      try { doc.Range(doc.Paragraphs.Item(1).Range.Start, doc.Paragraphs.Item(oldEnd).Range.End).Delete(); } catch (eD) {}
+      GW_SR_DeleteDocRange(doc, doc.Range(doc.Paragraphs.Item(1).Range.Start, doc.Paragraphs.Item(oldEnd).Range.End));
     }
     doc.Range(0, 0).FormattedText = fmt;
     if (t.imprintOn) {
