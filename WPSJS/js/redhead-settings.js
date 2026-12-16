@@ -10,6 +10,7 @@ var RH_SEL = '';    // 当前选中的模板名
 // 表单字段 -> 模板属性（text/number/select 直接取 value；checkbox 取 checked）
 var RH_FIELDS = {
   name:'name', type:'type', organ:'organ', docNo:'docNo', copyNo:'copyNo',
+  organHead:'organHead', organ2:'organ2', organ2Size:'organ2Size',
   secrecy:'secrecy', urgent:'urgent', romanDigits:'romanDigits',
   organFont:'organFont', organSize:'organSize', organColor:'organColor', organBold:'organBold',
   organScale:'organScale', organSpacing:'organSpacing',
@@ -23,7 +24,7 @@ var RH_FIELDS = {
 };
 var RH_CHECKBOXES = { romanDigits:1, redLine:1, imprintOn:1 };
 var RH_NUMBERS = {
-  organSize:1, organScale:1, organSpacing:1, organBefore:1, organAfter:1, organLine:1,
+  organSize:1, organ2Size:1, organScale:1, organSpacing:1, organBefore:1, organAfter:1, organLine:1,
   docNoSize:1, docNoBefore:1, docNoAfter:1, docNoLine:1,
   redLineWeight:1, redLineWidthPct:1, blankBeforeTitle:1, imprintSize:1
 };
@@ -115,12 +116,12 @@ function rhInit() {
   // 环境自检：无条件显示醒目横幅（带版本号，用来判断是否有缓存）
   var app = rhGetApp();
   var openerOK = !!(window.opener && typeof window.opener.GW_ReceiveRedhead === 'function');
-  var env = '【v6-模板类型套版心】Application=' + (app ? '有' : '无') +
+  var env = '【v7-文种红头参数】Application=' + (app ? '有' : '无') +
             '；FileSystem=' + (app && app.FileSystem ? '有' : '无') +
             '；主通道opener=' + (openerOK ? '可用✓' : '不可用✗') +
             '；模板数=' + RH.templates.length;
   rhDbg(env);
-  rhBar(env + '\n改参数点「确定」后直接生效；若本行不是【v6】开头，说明页面被缓存，请关掉窗口重新点「套红设置」。', openerOK ? 'ok' : 'err');
+  rhBar(env + '\n改参数点「确定」后直接生效；若本行不是【v7】开头，说明页面被缓存，请关掉窗口重新点「套红设置」。', openerOK ? 'ok' : 'err');
 }
 
 function rhRenderList() {
@@ -178,7 +179,41 @@ function rhLoadForm(name) {
   }
 }
 
+// 文种 → 红头参数预置（从插件 templates/ 的 16 个 dotx 实测提取）
+// organHead=红头机关名, organ2=文种标识大字(空=单行), organSize/organ2Size=字号, docNo=发文字号, font=字体
+var RH_TYPE_PRESETS = {
+  '会议纪要': { organHead:'XX市XX区人民政府', organ2:'专 题 会 议 纪 要', organSize:28, organ2Size:40, docNo:'X府专议〔201X〕X号' },
+  '公告':     { organHead:'中共XX市委办公室文件', organ2:'', organSize:60, organ2Size:60, docNo:'X党办发〔201X〕X号' },
+  '公报':     { organHead:'中共XX市委员会文件', organ2:'', organSize:60, organ2Size:60, docNo:'' },
+  '决定':     { organHead:'共青团XX省委 XX省教育厅 XX省少工委', organ2:'', organSize:42, organ2Size:42, docNo:'XX联发〔XXXX〕XX号' },
+  '决议':     { organHead:'中共XX市委员会文件', organ2:'', organSize:60, organ2Size:60, docNo:'' },
+  '函':       { organHead:'XX县人民政府文件', organ2:'', organSize:60, organ2Size:60, docNo:'X府函〔201X〕XX号' },
+  '命令':     { organHead:'XX省人民政府令', organ2:'', organSize:60, organ2Size:60, docNo:'第1号' },
+  '意见':     { organHead:'XX市人民政府文件', organ2:'', organSize:60, organ2Size:60, docNo:'XX发〔XXXX〕X号' },
+  '批复':     { organHead:'XX县人民政府文件', organ2:'', organSize:60, organ2Size:60, docNo:'X府函〔XXXX〕XXX号' },
+  '报告':     { organHead:'XXX区城市管理局文件', organ2:'', organSize:60, organ2Size:60, docNo:'X城管局报〔201X〕X号' },
+  '议案':     { organHead:'中华人民共和国国务院', organ2:'', organSize:60, organ2Size:60, docNo:'' },
+  '请示':     { organHead:'中共XX市委员会文件', organ2:'', organSize:60, organ2Size:60, docNo:'X委报〔201X〕X号' },
+  '通告':     { organHead:'中共XX市委办公室文件', organ2:'', organSize:60, organ2Size:60, docNo:'X党办发〔XXXX〕X号' },
+  '通报':     { organHead:'中共XX市委办公室文件', organ2:'', organSize:60, organ2Size:60, docNo:'X党办发〔XXXX〕X号' },
+  '通知':     { organHead:'中共XX市委员会文件', organ2:'', organSize:60, organ2Size:60, docNo:'X党发〔XXXX〕X号' }
+};
+// 选文种时：自动载入该文种模板的红头参数到表单（用户可再改）
+function rhApplyTypePreset(type) {
+  var p = RH_TYPE_PRESETS[type];
+  if (!p) return;
+  if (p.organHead) rh$('organHead').value = p.organHead;
+  if (p.organ2 != null) rh$('organ2').value = p.organ2;
+  if (p.organSize) rh$('organSize').value = p.organSize;
+  if (p.organ2Size) rh$('organ2Size').value = p.organ2Size;
+  if (p.docNo != null) rh$('docNo').value = p.docNo;
+  if (p.font) rh$('organFont').value = p.font;
+  rhBar('已载入「' + type + '」模板的红头参数，请检查后点确定。', 'ok');
+}
+
 function rhBind() {
+  // 模板类型下拉变化 → 载入对应文种模板的红头参数
+  try { rh$('type').addEventListener('change', function () { rhApplyTypePreset(this.value); }); } catch (e) {}
   rh$('btnNew').addEventListener('click', function () {
     rhFlushForm();
     var n = prompt('新模板名称：', '新模板');
