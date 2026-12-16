@@ -31,6 +31,10 @@ function init() {
   renderMods();
   bind();
   loadIntoForm(__sel);
+  // v14：打开设置页即把当前参数推送给排版引擎。WPS 重启后文件若没写成，
+  // localStorage（同源跨会话持久）里的参数会在这里自动恢复到内存通道，
+  // 保证"重启 WPS → 打开一次参数设置 → 点成为当前参数（或直接关掉）"后自定义参数生效。
+  GW_PushProfilesToEngine();
 }
 
 function findProfile(name) {
@@ -109,9 +113,25 @@ function formToConfig(base) {
   return c;
 }
 
+// v14：把参数集推送到排版引擎（WPS JS 主上下文）的内存通道，一键排版立即读取。
+function GW_PushProfilesToEngine() {
+  try {
+    if (window.opener && typeof window.opener.GW_ReceiveProfiles === 'function') {
+      return !!window.opener.GW_ReceiveProfiles(__state);
+    }
+  } catch (e) { /* opener 不可用 */ }
+  return false;
+}
+
 function persist() {
+  // GW_SaveProfiles 内部：内存通道(主上下文本地)+文件(纯文件名 gw_profiles.json)+localStorage
   var ok = GW_SaveProfiles(__state);
-  if (!ok) alert('提示：参数已生效（内存+浏览器缓存），但未能写入 gw_profiles.json 文件；重装/覆盖加载项后自定义参数可能丢失。');
+  var pushed = GW_PushProfilesToEngine();
+  if (!ok) {
+    alert(pushed
+      ? '参数已即时生效（内存通道），一键排版/选中快排/格式校验现在就会使用新参数。\n注意：未能写入 gw_profiles.json 文件，WPS 重启后自定义参数不会自动恢复——重新打开一次「参数设置」并点「成为当前排版参数」即可恢复（v14）。\n【v14-参数通道修复】'
+      : '提示：参数已保存到本页缓存，但未能推送到排版引擎，也未写入文件。\n请关闭本窗口，彻底退出 WPS 后重开，再进「参数设置」重试。【v14】');
+  }
 }
 
 function bind() {

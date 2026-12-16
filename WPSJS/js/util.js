@@ -164,8 +164,11 @@ function GW_AddonDirPath() {
 }
 
 function GW_ProfilePath() {
-  var dir = GW_AddonDirPath();
-  return dir ? dir + 'gw_profiles.json' : '';
+  // v14 修复：FileSystem.writeFileString/readFileString 只接受纯文件名（带 "/" 或 "\" 会报
+  // path cannot contains "/" or "\"，真机验证过）。原来拼完整路径导致 gw_profiles.json
+  // 永远写不成功、排版引擎侧（无 location，dir 为空）也永远读不到 → 自定义参数不生效。
+  // 改为纯文件名，与 gw_redhead.json 同一方案。
+  return 'gw_profiles.json';
 }
 
 // —— FileSystem 读文本（多方法名兼容）——
@@ -205,8 +208,17 @@ function GW_FSWriteText(path, text) {
 
 var GW_PROFILES_LS_KEY = 'gw_profiles';
 
-// —— 读取全部参数集；无文件时用 GW_PRESETS 预置 ——
+// v14：参数集内存通道（GW_PF_MEM）。设置弹窗通过 window.opener.GW_ReceiveProfiles
+// 把参数推到排版引擎所在的 WPS JS 主上下文，一键排版/选中快排/格式校验立即读取。
+// 文件读写只是持久化兜底，生效以内存通道为准（与套红 GW_RH_MEM 同一机制）。
+var GW_PF_MEM = null;
+function GW_ReceiveProfiles(st) {
+  try { GW_PF_MEM = st; return true; } catch (e) { return false; }
+}
+
+// —— 读取全部参数集：内存通道优先 → 文件 → localStorage → 预置 ——
 function GW_LoadProfiles() {
+  if (GW_PF_MEM && GW_PF_MEM.profiles && GW_PF_MEM.profiles.length) return GW_PF_MEM;
   var raw = GW_FSReadText(GW_ProfilePath());
   if (!raw) {
     try { raw = window.localStorage ? window.localStorage.getItem(GW_PROFILES_LS_KEY) : null; } catch (e1) { raw = null; }
@@ -220,9 +232,10 @@ function GW_LoadProfiles() {
   return { version: 1, current: '国标默认', profiles: GW_CloneObj(GW_PRESETS) };
 }
 
-// —— 保存参数集（文件优先，localStorage 兜底，返回是否落盘成功）——
+// —— 保存参数集（内存通道 + 文件 + localStorage；返回是否文件落盘成功）——
 function GW_SaveProfiles(obj) {
   var text = JSON.stringify(obj, null, 1);
+  GW_PF_MEM = obj;                        // 无论文件成败，本会话立即生效
   var ok = GW_FSWriteText(GW_ProfilePath(), text);
   try { if (window.localStorage) window.localStorage.setItem(GW_PROFILES_LS_KEY, text); } catch (e) { /* 忽略 */ }
   return ok;
@@ -240,8 +253,7 @@ function GW_CurrentProfile() {
 /* ===== 一键套红：红头模板数据（gw_redhead.json） ===== */
 var GW_REDHEAD_LS_KEY = 'gw_redhead';
 function GW_RedheadPath() {
-  var dir = GW_AddonDirPath();
-  return dir ? dir + 'gw_redhead.json' : '';
+  return 'gw_redhead.json';   // v14：同样改纯文件名（带路径 FileSystem 会拒绝）
 }
 function GW_LoadRedheads() {
   var raw = GW_FSReadText(GW_RedheadPath());
