@@ -75,9 +75,13 @@ function rhWriteVerified(json) {
   var app = rhGetApp();
   if (!app) return { ok: false, detail: log.join('；') + '；弹窗自身 Application 未取得' };
   if (!app.FileSystem) return { ok: false, detail: log.join('；') + '；弹窗自身 FileSystem 不可用' };
+  // 关键：WPS FileSystem.writeFileString 只接受纯文件名，路径含 "/" 或 "\" 会直接抛错。
+  // 所以把纯文件名放在第一位（FileSystem 自带固定工作目录，插件与弹窗通常指向同一目录）。
+  var paths = ['gw_redhead.json'];
   var dirs = rhCandidateDirs();
-  for (var i = 0; i < dirs.length; i++) {
-    var path = dirs[i] + 'gw_redhead.json';
+  for (var di = 0; di < dirs.length; di++) paths.push(dirs[di] + 'gw_redhead.json');
+  for (var i = 0; i < paths.length; i++) {
+    var path = paths[i];
     for (var w = 0; w < RH_WRITE_METHODS.length; w++) {
       var wm = RH_WRITE_METHODS[w];
       if (typeof app.FileSystem[wm] !== 'function') continue;
@@ -111,12 +115,12 @@ function rhInit() {
   // 环境自检：无条件显示醒目横幅（带版本号，用来判断是否有缓存）
   var app = rhGetApp();
   var openerOK = !!(window.opener && typeof window.opener.GW_ReceiveRedhead === 'function');
-  var env = '【v4-内存通道】Application=' + (app ? '有' : '无') +
+  var env = '【v5-文件名直写】Application=' + (app ? '有' : '无') +
             '；FileSystem=' + (app && app.FileSystem ? '有' : '无') +
             '；主通道opener=' + (openerOK ? '可用✓' : '不可用✗') +
             '；模板数=' + RH.templates.length;
   rhDbg(env);
-  rhBar(env + '\n改参数点「确定」后直接生效；若本行不是【v4】开头，说明页面被缓存，请关掉窗口重新点「套红设置」。', openerOK ? 'ok' : 'err');
+  rhBar(env + '\n改参数点「确定」后直接生效；若本行不是【v5】开头，说明页面被缓存，请关掉窗口重新点「套红设置」。', openerOK ? 'ok' : 'err');
 }
 
 function rhRenderList() {

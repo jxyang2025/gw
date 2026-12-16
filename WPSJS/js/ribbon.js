@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v4-内存通道）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v4-内存通道】\n点确定后新参数将直接生效。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v5-文件名直写）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v5-文件名直写】\n已修复 WPS 文件路径限制，点确定后新参数将生效。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -156,8 +156,9 @@ function GW_SR_Read() {
   if (GW_RH_MEM && GW_RH_MEM.templates && GW_RH_MEM.templates.length) return GW_RH_MEM;
   var app = GW_GetApp();
   if (app && app.FileSystem) {
-    // 多候选读取：?dir=推导路径 + 已知本机绝对路径（弹窗与主加载项目录一致）
-    var paths = [];
+    // 关键：WPS FileSystem.readFileString 只接受纯文件名，带路径分隔符会抛错。
+    // 纯文件名放第一位（FileSystem 自带固定工作目录，弹窗写/引擎读指向同一处）。
+    var paths = ['gw_redhead.json'];
     var p0 = GW_SR_Path(); if (p0) paths.push(p0);
     paths.push('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json');
     var rmethods = ['readFileString', 'readTextFile', 'readFileAsText'].concat(['readFileString', 'readTextFile']);
@@ -269,7 +270,8 @@ function GW_ReceiveRedhead(json) {
     try {
       var app = GW_GetApp();
       if (app && app.FileSystem) {
-        var path = 'C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json';
+        // FileSystem 只接受纯文件名，不能带 "/" 或 "\"（真机报错确认）
+        var path = 'gw_redhead.json';
         var wm = ['writeFileString', 'writeTextFile', 'writeFileAsText', 'WriteFileString'];
         for (var i = 0; i < wm.length; i++) {
           if (typeof app.FileSystem[wm[i]] !== 'function') continue;
