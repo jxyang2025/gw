@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>JSAPI 连通性测试</title></head>
+<body style="font:16px/1.8 sans-serif;padding:16px">
+<div id="out">检测中...</div>
+<button onclick="doWrite()">写入测试文件</button>
+<pre id="log"></pre>
+<script>
+var dir = '';
+try { dir = decodeURIComponent((location.search.match(/[?&]dir=([^&]+)/)||[])[1] || ''); } catch(e){}
+function log(m){ document.getElementById('log').textContent += m + "\n"; }
+(function(){
+  var o = document.getElementById('out');
+  var lines = [];
+  lines.push('href=' + location.href);
+  lines.push('dir=' + dir);
+  lines.push('Application=' + (typeof Application));
+  lines.push('wps=' + (typeof wps));
+  try { lines.push('ActiveDocument=' + (Application && Application.ActiveDocument ? Application.ActiveDocument.Name : '(null)')); } catch(e){ lines.push('ActiveDocument=ERR ' + e.message); }
+  try { lines.push('FileSystem=' + (Application && Application.FileSystem ? 'OK' : '(null)')); } catch(e){ lines.push('FileSystem=ERR ' + e.message); }
+  o.textContent = lines.join('\n');
+})();
+function doWrite(){
+  var app = (typeof Application !== 'undefined') ? Application : (typeof wps !== 'undefined' ? wps : null);
+  if (!app) { log('没有 Application'); return; }
+  var path = dir ? (dir.replace(/\/$/,'') + '/gw_jsapi_test.txt') : '';
+  if (!path) { log('没有 dir 参数'); return; }
+  try {
+    app.FileSystem.writeFileString(path, 'hello-' + new Date().toLocaleString());
+    log('写入成功: ' + path);
+  } catch(e){ log('写入失败: ' + e.message); }
+}
+</script>
+</body>
+</html>
