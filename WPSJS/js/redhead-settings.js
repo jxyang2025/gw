@@ -108,15 +108,15 @@ function rhInit() {
   rhRenderList();
   rhLoadForm(RH_SEL);
   rhBind();
-  // 环境自检：直接把能力显示出来
+  // 环境自检：无条件显示醒目横幅（带版本号，用来判断是否有缓存）
   var app = rhGetApp();
-  var env = '环境自检：Application=' + (app ? '有' : '无') +
+  var openerOK = !!(window.opener && typeof window.opener.GW_ReceiveRedhead === 'function');
+  var env = '【v4-内存通道】Application=' + (app ? '有' : '无') +
             '；FileSystem=' + (app && app.FileSystem ? '有' : '无') +
-            '；目录=' + GW_AddonDirPath() + '；模板数=' + RH.templates.length;
+            '；主通道opener=' + (openerOK ? '可用✓' : '不可用✗') +
+            '；模板数=' + RH.templates.length;
   rhDbg(env);
-  if (!app || !app.FileSystem) {
-    rhBar('⚠ 弹窗未取得 WPS 文件对象（Application/FileSystem 缺失）。\n你现在改的参数仍可保存，但一键套红可能读不到——请把本行文字截图发给开发者。', 'err');
-  }
+  rhBar(env + '\n改参数点「确定」后直接生效；若本行不是【v4】开头，说明页面被缓存，请关掉窗口重新点「套红设置」。', openerOK ? 'ok' : 'err');
 }
 
 function rhRenderList() {

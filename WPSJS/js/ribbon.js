@@ -57,7 +57,10 @@ function OnAction(control) {
       case 'btnSettings':      GW_OpenAddonDialog('settings.html', '一键排版自定义参数设置', 940, 660); break;
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
-      case 'btnRedSettings':   GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
+      case 'btnRedSettings':
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v4-内存通道）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v4-内存通道】\n点确定后新参数将直接生效。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
+        GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
         alert('已尝试把全文（含页眉页脚）字体颜色恢复为黑色。');
@@ -115,6 +118,8 @@ window.OnGetVisible   = OnGetVisible;
  * 完全自包含：路径/数据读写/默认模板都在这里，不依赖其它文件的新增函数。
  * ============================================================ */
 var GW_SR_LS = 'gw_redhead';
+// 套红设置弹窗通过 window.opener 传来的配置（内存态，优先于文件/默认值）
+var GW_RH_MEM = null;
 function GW_SR_Norm(d) {
   d = String(d == null ? '' : d).replace(/\\/g, '/').replace(/^\/([A-Za-z]:)/, '$1');
   if (d && !/\/$/.test(d)) d += '/';
@@ -147,6 +152,8 @@ function GW_SR_Color(c) {
   return (s === 'black' || s === '黑色') ? 0 : 255;   // wdColorBlack=0 / wdColorRed=255(BGR)
 }
 function GW_SR_Read() {
+  // 最高优先级：弹窗通过 opener 传来的内存配置（不依赖文件写入）
+  if (GW_RH_MEM && GW_RH_MEM.templates && GW_RH_MEM.templates.length) return GW_RH_MEM;
   var app = GW_GetApp();
   if (app && app.FileSystem) {
     // 多候选读取：?dir=推导路径 + 已知本机绝对路径（弹窗与主加载项目录一致）
@@ -253,27 +260,23 @@ function GW_ApplyRedhead() {
 // 返回 'OK:<path>' 表示写入并回读成功；否则返回错误信息字符串。
 function GW_ReceiveRedhead(json) {
   try {
-    var app = GW_GetApp();
-    if (!app || !app.FileSystem) return 'ERR: 主加载项无 FileSystem';
-    var path = 'C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json';
-    // 套红引擎读的是 gw_redhead.json，两处必须一致
-    path = 'C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json';
-    var wm = ['writeFileString', 'writeTextFile', 'writeFileAsText', 'WriteFileString'];
-    var rm = ['readFileString', 'readTextFile', 'ReadFileString'];
-    var wrote = false, lastErr = '';
-    for (var i = 0; i < wm.length; i++) {
-      if (typeof app.FileSystem[wm[i]] !== 'function') continue;
-      try { app.FileSystem[wm[i]](path, json); wrote = true; break; }
-      catch (e) { lastErr = e.message || String(e); }
-    }
-    if (!wrote) return 'ERR: 写方法均失败 ' + lastErr;
-    for (var j = 0; j < rm.length; j++) {
-      if (typeof app.FileSystem[rm[j]] !== 'function') continue;
-      try {
-        var back = app.FileSystem[rm[j]](path);
-        if (back && String(back).indexOf('"templates"') >= 0) return 'OK:' + path;
-      } catch (e2) {}
-    }
-    return 'WROTE_NO_READBACK:' + path;
+    // ① 核心：直接存进内存——套红引擎 GW_SR_Read 会优先读它，确定生效、不依赖任何文件权限
+    var obj = JSON.parse(json);
+    if (!obj || !obj.templates || !obj.templates.length) return 'ERR: 配置格式无效';
+    GW_RH_MEM = obj;
+    // ② 附带：尝试写文件供重启后保留（写不进也不影响本次生效）
+    var extra = '';
+    try {
+      var app = GW_GetApp();
+      if (app && app.FileSystem) {
+        var path = 'C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/gw_redhead.json';
+        var wm = ['writeFileString', 'writeTextFile', 'writeFileAsText', 'WriteFileString'];
+        for (var i = 0; i < wm.length; i++) {
+          if (typeof app.FileSystem[wm[i]] !== 'function') continue;
+          try { app.FileSystem[wm[i]](path, json); extra = '（已写文件 ' + wm[i] + '）'; break; } catch (e) {}
+        }
+      }
+    } catch (efs) {}
+    return 'OK:已载入内存' + extra;
   } catch (e3) { return 'ERR: ' + (e3.message || e3); }
 }
