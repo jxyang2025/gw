@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v9-修复重复红头）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v9-修复重复红头】\n重复点一键套红不再叠加两个红头；本机已验证。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v10-修复文本框红头重复）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v10-文本框红头修复】\n找到真凶：会议纪要红头是浮动文本框，重复套红会叠加；已修复，且机关名替换同步生效。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -301,6 +301,47 @@ function GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t) {
     }
   }
 }
+// 在 Shape 文本框内查找替换文字（用 Find 保留原字体/字号/颜色格式；直接赋 Text 会丢格式）
+function GW_SR_ShapeFindReplace(shp, findText, replText) {
+  try {
+    var tr = shp.TextFrame.TextRange;
+    var f = tr.Find;
+    // Execute(FindText,MatchCase,MatchWholeWord,MatchWildcards,MatchSoundsLike,MatchAllWordForms,Forward,Wrap,Format,ReplaceWith,Replace)
+    // wdReplaceAll=2；Wrap=1(wdFindContinue)
+    if (typeof f.Execute === 'function') {
+      try { f.Execute(findText, false, false, false, false, false, true, 1, false, replText, 2); return true; }
+      catch (e1) { /* 某些版本参数不同，降级 */ }
+      try { f.Text = findText; f.Replacement.Text = replText; f.Execute(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 2); return true; }
+      catch (e2) {}
+    }
+    // 最后降级：直接赋值（会丢格式，但至少文字对）
+    tr.Text = replText;
+    return true;
+  } catch (e) { return false; }
+}
+// 替换模板红头文本框(Shape)里的占位文字。会议纪要等模板机关名/文种标识是浮动文本框，
+// 不在 Paragraphs 里，需单独处理。按"红色大字=机关名、含纪要/文件字样的第二行=文种标识"匹配。
+function GW_SR_ReplaceShapeHeads(tplDoc, t) {
+  try {
+    var organSet = t.organHead || t.organ || '';
+    var kindSet = t.organ2 || '';
+    var cnt = tplDoc.Shapes.Count;
+    for (var i = 1; i <= cnt; i++) {
+      var shp = tplDoc.Shapes.Item(i), txt = '';
+      try { txt = String(shp.TextFrame.TextRange.Text || '').replace(/[\r\n\x07]/g, '').trim(); } catch (e) { continue; }
+      if (!txt) continue;
+      var compact = txt.replace(/[\s　]/g, '');
+      // 机关名占位：含"人民政府/委员会/办公室/省政府/国务院"等
+      if (/人民政府|委员会|办公室|省政府|国务院/.test(compact)) {
+        if (organSet && organSet !== txt) GW_SR_ShapeFindReplace(shp, txt, organSet);
+      }
+      // 文种标识占位：含"会议纪要/文件/公报/通报/请示/批复"等，或第二组红色大字
+      else if (/会议纪要|委员会文件|文件$|公报|通报|通告|请示|批复|议案|意见/.test(compact)) {
+        if (kindSet && kindSet !== txt) GW_SR_ShapeFindReplace(shp, txt, kindSet);
+      }
+    }
+  } catch (e) {}
+}
 // 找模板里第一个"标题段"（约22磅、非红色、有文字）——它之前即红头区
 function GW_SR_FindTitlePara(doc) {
   var paras = doc.Paragraphs;
@@ -361,6 +402,32 @@ function GW_SR_ClearOldImprint(doc, t) {
     return start;
   } catch (e) { return 0; }
 }
+// 清理旧红头文本框（Shape）：会议纪要等模板的红头是浮动文本框(Shape)，FormattedText 复制会带入。
+// 只删文字匹配红头关键词的 Shape，不碰用户的其它图形。倒序删避免索引变化。
+function GW_SR_ClearRedheadShapes(doc, t) {
+  var n = 0;
+  try {
+    var tokens = ['人民政府', '会议纪要', '委员会文件', '办公室文件', '委员会', '省政府', '国务院'];
+    if (t) {
+      if (t.organHead) tokens.push(t.organHead);
+      if (t.organ) tokens.push(t.organ);
+      if (t.organ2) tokens.push(t.organ2);
+    }
+    function norm(s) { return String(s || '').replace(/[\s　]/g, ''); }
+    var cnt = doc.Shapes.Count;
+    for (var i = cnt; i >= 1; i--) {
+      var shp = doc.Shapes.Item(i), txt = '';
+      try { txt = norm(shp.TextFrame.TextRange.Text); } catch (eT) { continue; }
+      if (!txt) continue;
+      var hit = false;
+      for (var k = 0; k < tokens.length; k++) {
+        if (txt.indexOf(norm(tokens[k])) >= 0) { hit = true; break; }
+      }
+      if (hit) { try { shp.Delete(); n++; } catch (eD) {} }
+    }
+  } catch (e) {}
+  return n;
+}
 // 主入口：返回 true=模板移植成功（调用方直接 return）；false=降级重画
 function GW_SR_ApplyFromTemplate(app, doc, t) {
   var type = t.type || '';
@@ -374,6 +441,7 @@ function GW_SR_ApplyFromTemplate(app, doc, t) {
     var endPara = GW_SR_FindTitlePara(tplDoc);
     if (!endPara || endPara < 2) { GW_SR_LAST_ERR = '模板未找到标题段'; return false; }
     GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t);
+    GW_SR_ReplaceShapeHeads(tplDoc, t);  // 红头大字在文本框(Shape)里，替换机关名/文种标识占位符
     var ps = tplDoc.Paragraphs;
     var headRange = tplDoc.Range(ps.Item(1).Range.Start, ps.Item(endPara - 1).Range.End);
     var fmt = headRange.FormattedText;
@@ -404,7 +472,11 @@ function GW_ApplyRedhead() {
   if (!t) { alert('没有可用的套红模板，请先在「套红设置」里新增。'); return; }
   // v9修复：先清理开头旧红头 + 文末旧版记（两条路径统一，重复点击只会重套一次，不再叠加成两个红头）
   var cleared = 0;
-  try { cleared = GW_SR_ClearOldHead(doc, t); GW_SR_ClearOldImprint(doc, t); } catch (eC) {}
+  try {
+    cleared = GW_SR_ClearOldHead(doc, t);
+    GW_SR_ClearOldImprint(doc, t);
+    GW_SR_ClearRedheadShapes(doc, t);  // 关键：会议纪要等模板红头是文本框(Shape)，不清会越套越多
+  } catch (eC) {}
   // 先按"模板类型"套用对应文种的版心（页边距/页眉距），正文内容不变
   try { GW_SR_ApplyTemplatePage(doc, t.type); } catch (ePg) {}
   // v8：优先走"模板红头移植"——把所选文种 dotx 的红头区带格式复制进来，100%还原模板效果
