@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v7-文种红头参数）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v7-文种红头参数】\n选文种自动载入机关名/发文字号/字号，支持会议纪要双行红头。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v8-模板红头）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v8-模板红头】\n一键套红改为直接套用所选文种 dotx 的真实红头，正文保持不变。若你没看到此提示，请彻底退出 WPS 后重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -255,6 +255,123 @@ function GW_SR_Imprint(para, t) {
   try { r.Font.Size = t.imprintSize || 14; } catch (e) {}
   try { pf.LineSpacingRule = 4; pf.LineSpacing = 28; } catch (e) {}
 }
+// ============================================================
+// v8：模板红头移植——直接把所选文种 dotx 的红头区（带完整格式：字号/颜色/字距/红线边框）
+// 复制到当前文档开头，只替换占位文字，正文保持不变。这样红头 100% 还原模板，
+// 彻底解决"代码重画"导致的字被拉散/字号不对/红线变虚线等问题。
+// 任何一步失败则降级到原重画逻辑（GW_ApplyRedhead 后半段）。
+// ============================================================
+var GW_SR_LAST_ERR = '';
+function GW_SR_TplPaths(type) {
+  var dir = '';
+  try { if (typeof GW_SR_Dir === 'function') dir = GW_SR_Dir(); } catch (e) {}
+  var p = [];
+  function add(x) { if (x && p.indexOf(x) < 0) p.push(x); }
+  if (dir) add(dir + 'templates/' + type + '.dotx');
+  add('C:/Users/admin/AppData/Roaming/Kingsoft/wps/jsaddons/gw_gongwen_1.0.0/templates/' + type + '.dotx');
+  return p;
+}
+// 替换某段文字但保留段标记（避免整段 Range.Text 赋值破坏格式/合并段落）
+function GW_SR_SetParaText(para, text) {
+  try {
+    var r = para.Range, end = r.End - 1;
+    if (end <= r.Start) { r.Text = text; return true; }
+    r.Document.Range(r.Start, end).Text = text;
+    return true;
+  } catch (e) {
+    try { para.Range.Text = text; return true; } catch (e2) { return false; }
+  }
+}
+// 在模板红头区里按"角色"替换占位文字：第一红色大字=发文机关，第二红色大字=文种标识，含〔〕号=发文字号
+function GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t) {
+  var paras = tplDoc.Paragraphs, redCount = 0;
+  var organSet = t.organHead || t.organ || '';
+  for (var i = 1; i < endPara; i++) {
+    var p = paras.Item(i);
+    var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
+    var sz = 0, col = 0;
+    try { sz = p.Range.Font.Size; } catch (e) {}
+    try { col = p.Range.Font.Color; } catch (e) {}
+    if (!txt) continue;
+    if (/〔|\[/.test(txt) && /号/.test(txt)) { if (t.docNo) GW_SR_SetParaText(p, t.docNo); }
+    else if (col === 255 || sz >= 26) {
+      redCount++;
+      if (redCount === 1 && organSet) GW_SR_SetParaText(p, organSet);
+      else if (redCount >= 2 && t.organ2) GW_SR_SetParaText(p, t.organ2);
+    }
+  }
+}
+// 找模板里第一个"标题段"（约22磅、非红色、有文字）——它之前即红头区
+function GW_SR_FindTitlePara(doc) {
+  var paras = doc.Paragraphs;
+  for (var i = 1; i <= paras.Count; i++) {
+    var p = paras.Item(i);
+    var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
+    if (!txt) continue;
+    var sz = 0, col = 0;
+    try { sz = p.Range.Font.Size; } catch (e) {}
+    try { col = p.Range.Font.Color; } catch (e) {}
+    if (sz >= 20 && sz <= 24 && col !== 255) return i;
+  }
+  return 0;
+}
+// 判断当前文档开头已有红头段数（0=无）——用于套红前清掉旧红头
+function GW_SR_OldHeadEnd(doc, t) {
+  var known = {}, vals = [t.organHead, t.organ, t.organ2, t.docNo];
+  for (var k = 0; k < vals.length; k++) if (vals[k]) known[String(vals[k]).replace(/\s/g, '')] = 1;
+  var end = 0;
+  for (var i = 1; i <= Math.min(doc.Paragraphs.Count, 15); i++) {
+    var p = doc.Paragraphs.Item(i);
+    var txt = String(p.Range.Text || '').replace(/[\r\n\x07]/g, '').trim();
+    var col = 0, sz = 0;
+    try { col = p.Range.Font.Color; } catch (e) {}
+    try { sz = p.Range.Font.Size; } catch (e) {}
+    var yes = false;
+    if (!txt) yes = true;
+    else if (known[txt.replace(/\s/g, '')]) yes = true;
+    else if (/^(份号|秘密|机密|绝密|特急|加急)/.test(txt)) yes = true;
+    else if (/〔|\[/.test(txt) && /号/.test(txt)) yes = true;
+    else if (col === 255 && sz >= 20) yes = true;
+    if (yes) { end = i; continue; }
+    break;
+  }
+  return end;
+}
+// 主入口：返回 true=模板移植成功（调用方直接 return）；false=降级重画
+function GW_SR_ApplyFromTemplate(app, doc, t) {
+  var type = t.type || '';
+  if (!type || type === '参考模板' || type === '原件模板' || type === '国标通用') return false;
+  var paths = GW_SR_TplPaths(type), tplDoc = null;
+  for (var i = 0; i < paths.length; i++) {
+    try { tplDoc = app.Documents.Open(paths[i], false, true); if (tplDoc) break; } catch (e) {}
+  }
+  if (!tplDoc) { GW_SR_LAST_ERR = '模板打不开：' + paths.join(' | '); return false; }
+  try {
+    var endPara = GW_SR_FindTitlePara(tplDoc);
+    if (!endPara || endPara < 2) { GW_SR_LAST_ERR = '模板未找到标题段'; return false; }
+    GW_SR_ReplaceHeadPlaceholders(tplDoc, endPara, t);
+    var ps = tplDoc.Paragraphs;
+    var headRange = tplDoc.Range(ps.Item(1).Range.Start, ps.Item(endPara - 1).Range.End);
+    var fmt = headRange.FormattedText;
+    if (!fmt) { GW_SR_LAST_ERR = 'FormattedText 不可用'; return false; }
+    var oldEnd = GW_SR_OldHeadEnd(doc, t);
+    if (oldEnd > 0) {
+      try { doc.Range(doc.Paragraphs.Item(1).Range.Start, doc.Paragraphs.Item(oldEnd).Range.End).Delete(); } catch (eD) {}
+    }
+    doc.Range(0, 0).FormattedText = fmt;
+    if (t.imprintOn) {
+      if (t.cc) GW_SR_Append(doc, t.cc);
+      if (t.issueOrgan) GW_SR_Append(doc, t.issueOrgan);
+      if (t.issueDate) GW_SR_Append(doc, t.issueDate);
+    }
+    return true;
+  } catch (e) {
+    GW_SR_LAST_ERR = (e && e.message) ? e.message : String(e);
+    return false;
+  } finally {
+    try { tplDoc.Close(false); } catch (eC) {}
+  }
+}
 function GW_ApplyRedhead() {
   var app = GW_GetApp();
   var doc = (typeof GW_GetDoc === 'function') ? GW_GetDoc() : (app ? app.ActiveDocument : null);
@@ -268,6 +385,14 @@ function GW_ApplyRedhead() {
   } catch (e0) {}
   // 先按"模板类型"套用对应文种的版心（页边距/页眉距），正文内容不变
   try { GW_SR_ApplyTemplatePage(doc, t.type); } catch (ePg) {}
+  // v8：优先走"模板红头移植"——把所选文种 dotx 的红头区带格式复制进来，100%还原模板效果
+  try {
+    if (GW_SR_ApplyFromTemplate(app, doc, t)) {
+      alert('已按「' + t.type + '」模板套红：红头直接取自模板，正文保持不变。');
+      return;
+    }
+  } catch (eTpl) { GW_SR_LAST_ERR = (eTpl && eTpl.message) ? eTpl.message : String(eTpl); }
+  // 模板移植失败 → 降级到下面的"代码重画"红头逻辑
   try {
     if (t.imprintOn) {
       if (t.cc) GW_SR_Append(doc, t.cc);
@@ -287,6 +412,10 @@ function GW_ApplyRedhead() {
     if (t.urgent && t.urgent !== '无') GW_SR_InsertStart(doc, t.urgent);
     if (t.secrecy && t.secrecy !== '无') GW_SR_InsertStart(doc, t.secrecy);
     if (t.copyNo) GW_SR_InsertStart(doc, '份号 ' + t.copyNo);
+    // 提示走了降级重画（模板移植未成功），便于定位
+    if (t.type && t.type !== '参考模板' && t.type !== '原件模板' && t.type !== '国标通用') {
+      alert('提示：模板「' + t.type + '」红头移植未成功，已用代码重画（效果可能与模板有差异）。\n原因：' + (GW_SR_LAST_ERR || '未知') + '\n请把此信息截图发我。');
+    }
   } catch (e) { alert('一键套红出错：' + (e && e.message ? e.message : e)); }
 }
 
