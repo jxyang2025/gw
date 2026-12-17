@@ -490,12 +490,13 @@ function GW_ApplyRole(para, role, prevRole) {
       GW_SetRightChars(pf, 2);
       break;
     case ROLE.SIGN_DATE:
-      // 成文日期：右对齐、右空四字
+      // 成文日期：右对齐。v21：右空字数改为与署名一致（二字），
+      // 使署名与日期两行右端齐平（原右空四字会让日期比署名缩进两字、右端不齐）。
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphRight;
       GW_SetLineSpacing(pf, c.lineBody);
       pf.FirstLineIndent = 0;
-      GW_SetRightChars(pf, 4);
+      GW_SetRightChars(pf, 2);
       break;
     case ROLE.BODY:
     default:

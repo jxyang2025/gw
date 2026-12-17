@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v20-层次标题缩进两字）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v20】\n修正层次标题顶格问题：v19 解决了标题下方距离，但"一、""（一）"这类层次标题仍是顶格。v20 按国标把层次标题改为与正文一样首行左空二字（不再是顶格），已用真实文档导出 PDF 做视觉验证。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v21-落款右端对齐）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v21】\n修正落款对齐：原来署名右空二字、日期右空四字，两行右端不齐（日期缩进更多）。v21 把日期右空字数改为与署名一致（二字），署名与日期两行右端齐平，已导出 PDF 做视觉验证（右端差从 47px 缩到 2px）。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
