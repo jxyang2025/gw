@@ -17,6 +17,9 @@ var wdLineSpaceAtLeast      = 3;
 var wdLineSpaceExactly      = 4;
 var wdLineSpaceMultiple     = 5;
 
+// —— 换行符类型 ——
+var wdLineBreak             = 6;   // 软回车（手动换行符 ^l），用于标题对称断行
+
 // —— 字体颜色 ——
 var wdColorAutomatic        = -16777216; // 自动（通常黑色）
 var wdColorBlack            = 0;

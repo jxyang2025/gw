@@ -318,6 +318,72 @@ function GW_SetRightChars(pf, chars) {
   try { pf.CharacterUnitRightIndent = chars; } catch (e2) { /* 忽略 */ }
 }
 
+// —— 标题对称断行（GB/T 9704 7.3.1：回行词意完整、排列对称、长短适宜）——
+// 长标题一行放不下时，WPS 会按字数硬折成"22字+6字"的难看长尾。
+// 这里在接近中点的"语义边界"插入软回车(^l)，断成字数相近、词意完整的两行。
+// 幂等：段落里已有软回车（手工断行或上次排版结果）时跳过，避免重复插入。
+function GW_FindTitleBreakPos(text, target) {
+  var n = text.length;
+  // 保护词组：断点绝不能落在这些词内部（否则出现"11月|份"拆词）。
+  // 命中时把断点挪到整词之后。
+  var protect = ['月份', '年度', '工作', '报告', '情况', '通知', '意见', '方案',
+                 '关于', '以及', '对于', '人民', '政府', '攻坚', '加强', '推进',
+                 '整改', '管理', '监管', '防范', '治理', '应急', '生产', '安全',
+                 '消防', '建设', '做好', '开展', '进一步', '深入', '持续'];
+  var i, k, w, pos = -1;
+  // 虚词：这些词之前断行较自然；时间/数量单位：这些词之后断行较自然。
+  var beforeWords = ['关于', '的', '和', '及', '与', '并', '在', '对', '为', '把', '从', '向', '等'];
+  var afterWords  = ['月份', '年度', '工作', '报告', '情况', '年', '月', '日', '号', '项', '类'];
+  var lo = Math.max(1, target - 5), hi = Math.min(n - 1, target + 5);
+  for (i = target; i <= hi && pos < 0; i++) {
+    for (k = 0; k < beforeWords.length; k++) {
+      w = beforeWords[k];
+      if (text.substr(i, w.length) === w) { pos = i; break; }
+    }
+  }
+  for (i = target; i >= lo && pos < 0; i--) {
+    for (k = 0; k < afterWords.length; k++) {
+      w = afterWords[k];
+      if (text.substr(i - w.length, w.length) === w) { pos = i; break; }
+    }
+  }
+  if (pos < 0) pos = target;  // 找不到语义边界就用中点
+  // 保护词修正：断点若落在保护词内部，挪到整词之后
+  for (k = 0; k < protect.length; k++) {
+    w = protect[k];
+    var idx = text.indexOf(w);
+    while (idx >= 0) {
+      if (pos > idx && pos < idx + w.length) { pos = idx + w.length; break; }
+      idx = text.indexOf(w, idx + 1);
+    }
+  }
+  if (pos < 1) pos = 1;
+  if (pos > n - 1) pos = n - 1;
+  return pos;
+}
+
+function GW_BalanceTitleBreak(para, c) {
+  var tb = c.titleBreak;
+  if (!tb || tb.enabled === false) return;
+  var maxPer = tb.maxPerLine || 18;
+  var rng = para.Range;
+  var raw = '';
+  try { raw = rng.Text; } catch (e0) { return; }
+  // 已有软回车 → 幂等跳过（chr11 = \v）
+  if (raw.indexOf(String.fromCharCode(11)) >= 0) return;
+  var text = raw.replace(/\r/g, '').replace(/\x07/g, '');
+  var n = text.length;
+  if (n <= maxPer) return;  // 一行放得下，不断
+  var pos = GW_FindTitleBreakPos(text, Math.round(n / 2));
+  try {
+    var doc = GW_GetDoc();
+    var ir = doc.Range(rng.Start + pos, rng.Start + pos);
+    ir.InsertBreak(wdLineBreak);
+  } catch (e) {
+    GW_LogError('标题对称断行', e);
+  }
+}
+
 // —— 给一个段落套用角色格式 ——
 function GW_ApplyRole(para, role, prevRole) {
   var range = para.Range;
@@ -326,10 +392,12 @@ function GW_ApplyRole(para, role, prevRole) {
 
   switch (role) {
     case ROLE.TITLE:
-      GW_SetFont(range, GW_PickTitleFont(), c.sizeTitle, false, null);
-      pf.Alignment = wdAlignParagraphCenter;
-      GW_SetLineSpacing(pf, c.lineTitle);
-      pf.FirstLineIndent = 0;
+      // 先断行（会插入软回车、改变 Range），再统一设字体/行距，保证两行格式一致
+      GW_BalanceTitleBreak(para, c);
+      GW_SetFont(para.Range, GW_PickTitleFont(), c.sizeTitle, false, null);
+      para.Format.Alignment = wdAlignParagraphCenter;
+      GW_SetLineSpacing(para.Format, c.lineTitle);
+      para.Format.FirstLineIndent = 0;
       break;
     case ROLE.H1:
       GW_SetFont(range, c.fontH1, c.sizeH1, false, null);
