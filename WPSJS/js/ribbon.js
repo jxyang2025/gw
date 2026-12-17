@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v18-段后自动根治）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v18】\n修复"标题下方距离过大"的真正根因：从网页粘贴的标题段带着"段后=自动"（WPS 会自动塞入约5磅空白，设段后0也没用）。v18 排版时强制关闭所有段落的"段前/段后自动"再归零，间距与正文一致；同时统一大纲级别（公文标题1级、一、2级、（一）3级），消除样式自带的级别混乱。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v19-正文样式根治标题间距）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v19】\n彻底根治"标题下方距离过大"：真凶是标题段带着"标题1/2/3"样式，其"段前/段后=自动"是样式级属性、段落格式盖不掉（所以 v18 关自动间距仍不生效）。v19 改为排版时把每段样式统一切成"正文"（自动间距=0），字体/字号/行距/大纲级别再按角色逐项设置——标题下方距离与正文一致，即"正文文本那种正常距离"；同时修正旧参数集固化的标题行距32→28。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();

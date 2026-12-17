@@ -130,6 +130,9 @@ function GW_ApplyCurrentProfile() {
     for (var i = 0; i < keys.length; i++) {
       if (c[keys[i]] != null) GW_CONFIG[keys[i]] = c[keys[i]];
     }
+    // v19 参数迁移：旧参数集固化了过时的标题行距 32 磅（v17 已把默认改为 28），
+    // 会把新默认值覆盖回去，导致标题区依旧偏松。这里强制纠正为 28。
+    if (GW_CONFIG.lineTitle > 28) GW_CONFIG.lineTitle = 28;
     if (c.pageNumber) GW_CONFIG.pageNumber = c.pageNumber;
     if (c.modules) GW_CONFIG.modules = c.modules;
     if (c.fontTitleFallbacks && c.fontTitleFallbacks.length) GW_CONFIG.fontTitleFallbacks = c.fontTitleFallbacks;
@@ -389,6 +392,22 @@ function GW_ApplyRole(para, role, prevRole) {
   var range = para.Range;
   var pf = para.Format;
   var c = GW_CONFIG;
+
+  // v19 根治"标题下方距离过大"：从网页粘贴来的文档，段落带着"标题1/标题2/标题3"
+  // 样式，这些样式自带"段前/段后=自动"(SpaceAuto=-1)，会自动塞入约一行的空白，
+  // 且属于样式级属性，段落直接格式盖不掉。唯一可靠的办法是把段落样式换成"正文"
+  // （其段前/段后自动=0），字体/字号/行距/大纲级别再由本函数按角色逐项设置。
+  // 必须在设字体之前切样式，否则样式会把字体改回宋体。
+  try {
+    var curSt = '' + range.Style;
+    if (curSt !== '正文' && curSt !== '正文文本' && curSt !== 'Normal') {
+      try { range.Style = '正文'; } catch (eS1) {
+        try { range.Style = '正文文本'; } catch (eS2) {
+          try { range.Style = 'Normal'; } catch (eS3) { /* 忽略 */ }
+        }
+      }
+    }
+  } catch (eStyle) { /* 低版本不支持切样式时，退回 v18 的关自动间距方案 */ }
 
   switch (role) {
     case ROLE.TITLE:
@@ -662,6 +681,22 @@ function GW_FormatAll() {
     GW_SplitSoftSigns(doc);
     var paras = doc.Paragraphs;
     var roles = GW_ComputeRoles(paras, true);
+    // v19：空段落也带"标题X"样式时，其"段前/段后=自动"会撑开标题与正文的距离。
+    // 主循环会 continue 跳过空段，这里单独把它们切成"正文"样式并清零自动间距。
+    for (var e = 1; e <= paras.Count; e++) {
+      if (roles[e - 1] !== ROLE.EMPTY) continue;
+      try {
+        var ep = paras.Item(e);
+        var est = '' + ep.Range.Style;
+        if (est !== '正文' && est !== '正文文本' && est !== 'Normal') {
+          try { ep.Range.Style = '正文'; } catch (eST) { /* 忽略 */ }
+        }
+        try { ep.Format.SpaceBeforeAuto = 0; } catch (eB) { /* 忽略 */ }
+        try { ep.Format.SpaceAfterAuto  = 0; } catch (eA) { /* 忽略 */ }
+        ep.Format.SpaceBefore = 0;
+        ep.Format.SpaceAfter  = 0;
+      } catch (eEmpty) { /* 忽略 */ }
+    }
     for (var i = 1; i <= paras.Count; i++) {
       try {
         var role = roles[i - 1];
@@ -699,6 +734,21 @@ function GW_QuickFormat() {
     start = sel.Start; end = sel.End;
     var paras = sel.Paragraphs;
     var roles = GW_ComputeRoles(paras, false);
+    // v19：选中范围内的空段同样清掉标题样式的自动间距
+    for (var e = 1; e <= paras.Count; e++) {
+      if (roles[e - 1] !== ROLE.EMPTY) continue;
+      try {
+        var ep = paras.Item(e);
+        var est = '' + ep.Range.Style;
+        if (est !== '正文' && est !== '正文文本' && est !== 'Normal') {
+          try { ep.Range.Style = '正文'; } catch (eST) { /* 忽略 */ }
+        }
+        try { ep.Format.SpaceBeforeAuto = 0; } catch (eB) { /* 忽略 */ }
+        try { ep.Format.SpaceAfterAuto  = 0; } catch (eA) { /* 忽略 */ }
+        ep.Format.SpaceBefore = 0;
+        ep.Format.SpaceAfter  = 0;
+      } catch (eEmpty) { /* 忽略 */ }
+    }
     for (var i = 1; i <= paras.Count; i++) {
       try {
         var role = roles[i - 1];
