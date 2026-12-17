@@ -481,6 +481,27 @@ function GW_ApplyRole(para, role, prevRole) {
       catch (e) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
   }
+  // 段前/段后间距统一收口。
+  // 关键（v18）：从网页/别处粘贴来的文档，段落可能带着"标题1/标题2"样式，
+  // 其"段后=自动"(SpaceAfterAuto=-1)会自动塞入约一行的空白——即便设了 SpaceAfter=0
+  // 也不生效（对话框里显示"段后：自动"）。必须先关掉 Auto 模式，间距才由我们掌控。
+  // 这也是"标题下方距离过大"的真凶：正文段 SpaceAfterAuto=0 正常，标题段=-1 偏大。
+  try {
+    try { pf.SpaceBeforeAuto = 0; } catch (eA1) { /* 老版本无此属性 */ }
+    try { pf.SpaceAfterAuto  = 0; } catch (eA2) { /* 老版本无此属性 */ }
+  } catch (eA) { /* 忽略 */ }
+
+  // v18 大纲级别统一：文档自带的"标题1/标题2"样式级别混乱（同为"一、"却一级二级各一），
+  // 由工具按角色强制设定。沿用工程惯例层级（公文标题=1、一、=2、（一）=3…），
+  // 正文/落款/落款日期=正文文本(10)。关闭自动断行时样式级别也不再干扰。
+  var olLevel = 10;  // 默认正文文本
+  if (role === ROLE.TITLE) olLevel = 1;
+  else if (role === ROLE.H1) olLevel = 2;
+  else if (role === ROLE.H2) olLevel = 3;
+  else if (role === ROLE.H3) olLevel = 4;
+  else if (role === ROLE.H4) olLevel = 5;
+  try { para.OutlineLevel = olLevel; } catch (eOL) { /* 忽略 */ }
+
   // 落款/抬头与上下文之间空一行（用段前距实现；前一段已是空段则不重复空）
   try {
     var needGap = (role === ROLE.SIGN_NAME || role === ROLE.ADDRESSEE) && prevRole && prevRole !== ROLE.EMPTY;

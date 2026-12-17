@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v17-标题行距与对称断行）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v17】\n标题排版优化：①标题行距由固定32磅改为28磅（与正文统一、更紧凑，消除标题与正文之间的过大空白）；②长标题自动在词意边界对称断成两行（如"…2026年11月份 / 安全生产形势研判分析报告"），不再被硬折成"22字+6字"的长尾；重复排版幂等不会重复断行。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v18-段后自动根治）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v18】\n修复"标题下方距离过大"的真正根因：从网页粘贴的标题段带着"段后=自动"（WPS 会自动塞入约5磅空白，设段后0也没用）。v18 排版时强制关闭所有段落的"段前/段后自动"再归零，间距与正文一致；同时统一大纲级别（公文标题1级、一、2级、（一）3级），消除样式自带的级别混乱。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
