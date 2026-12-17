@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v19-正文样式根治标题间距）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v19】\n彻底根治"标题下方距离过大"：真凶是标题段带着"标题1/2/3"样式，其"段前/段后=自动"是样式级属性、段落格式盖不掉（所以 v18 关自动间距仍不生效）。v19 改为排版时把每段样式统一切成"正文"（自动间距=0），字体/字号/行距/大纲级别再按角色逐项设置——标题下方距离与正文一致，即"正文文本那种正常距离"；同时修正旧参数集固化的标题行距32→28。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v20-层次标题缩进两字）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v20】\n修正层次标题顶格问题：v19 解决了标题下方距离，但"一、""（一）"这类层次标题仍是顶格。v20 按国标把层次标题改为与正文一样首行左空二字（不再是顶格），已用真实文档导出 PDF 做视觉验证。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();

@@ -418,29 +418,35 @@ function GW_ApplyRole(para, role, prevRole) {
       GW_SetLineSpacing(para.Format, c.lineTitle);
       para.Format.FirstLineIndent = 0;
       break;
+    // v20：层次标题（一、/（一）/1.）按国标与正文一样首行左空二字，不再顶格。
+    // 用字符单位缩进（与正文同一方式），失败再退回磅值。对齐保持左对齐。
     case ROLE.H1:
       GW_SetFont(range, c.fontH1, c.sizeH1, false, null);
       pf.Alignment = wdAlignParagraphLeft;
       GW_SetLineSpacing(pf, c.lineBody);
-      pf.FirstLineIndent = 0;
+      try { pf.CharacterUnitFirstLineIndent = c.firstLineChars; }
+      catch (eI1) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
     case ROLE.H2:
       GW_SetFont(range, c.fontH2, c.sizeH2, false, null);
       pf.Alignment = wdAlignParagraphLeft;
       GW_SetLineSpacing(pf, c.lineBody);
-      pf.FirstLineIndent = 0;
+      try { pf.CharacterUnitFirstLineIndent = c.firstLineChars; }
+      catch (eI2) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
     case ROLE.H3:
       GW_SetFont(range, c.fontH3, c.sizeH3, true, null);
       pf.Alignment = wdAlignParagraphLeft;
       GW_SetLineSpacing(pf, c.lineBody);
-      pf.FirstLineIndent = 0;
+      try { pf.CharacterUnitFirstLineIndent = c.firstLineChars; }
+      catch (eI3) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
     case ROLE.H4:
       GW_SetFont(range, c.fontBody, c.sizeBody, false, null);
       pf.Alignment = wdAlignParagraphLeft;
       GW_SetLineSpacing(pf, c.lineBody);
-      pf.FirstLineIndent = 0;
+      try { pf.CharacterUnitFirstLineIndent = c.firstLineChars; }
+      catch (eI4) { pf.FirstLineIndent = c.sizeBody * c.firstLineChars; }
       break;
     case ROLE.ADDRESSEE:
       // 主送机关（抬头）：顶格、楷体_GB2312 三号、固定 28 磅、无缩进
