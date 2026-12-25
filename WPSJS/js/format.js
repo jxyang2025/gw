@@ -133,10 +133,16 @@ function GW_ApplyCurrentProfile() {
     // v19 参数迁移：旧参数集固化了过时的标题行距 32 磅（v17 已把默认改为 28），
     // 会把新默认值覆盖回去，导致标题区依旧偏松。这里强制纠正为 28。
     if (GW_CONFIG.lineTitle > 28) GW_CONFIG.lineTitle = 28;
+    // v22 字体迁移：旧参数集固化的"仿宋_GB2312"升级为"方正仿宋_GB2312"，
+    // 排版时再由 GW_PickBodyFont 按本机字体回退到"仿宋"，避免旧值覆盖新默认。
+    if (GW_CONFIG.fontBody === '仿宋_GB2312') GW_CONFIG.fontBody = '方正仿宋_GB2312';
+    if (GW_CONFIG.fontH3 === '仿宋_GB2312') GW_CONFIG.fontH3 = '方正仿宋_GB2312';
     if (c.pageNumber) GW_CONFIG.pageNumber = c.pageNumber;
     if (c.modules) GW_CONFIG.modules = c.modules;
     if (c.fontTitleFallbacks && c.fontTitleFallbacks.length) GW_CONFIG.fontTitleFallbacks = c.fontTitleFallbacks;
+    if (c.fontBodyFallbacks && c.fontBodyFallbacks.length) GW_CONFIG.fontBodyFallbacks = c.fontBodyFallbacks;
     __gwTitleFontCache = null;   // 字体可能被参数集改了，清缓存
+    __gwFontPickCache = {};
   } catch (e) { /* 参数集异常时按 config.js 默认参数排版 */ }
 }
 
@@ -283,35 +289,75 @@ function GW_SplitSoftSigns(doc) {
   }
 }
 
-// —— 给一个 Range 套用字体（逐项容错：单个属性失败不中断后续字号/对齐设置）——
-function GW_SetFont(range, nameFarEast, size, bold, color) {
-  var f = range.Font;
-  try { f.NameFarEast = nameFarEast; } catch (e1) { /* 字体名不可用，不中断 */ }
-  try { f.Name = GW_CONFIG.fontAscii; } catch (e2) { /* 忽略 */ }
-  try { f.NameAscii = GW_CONFIG.fontAscii; } catch (e3) { /* 忽略 */ }
-  try { f.Size = size; } catch (e4) { /* 忽略 */ }
-  if (bold != null) { try { f.Bold = bold ? msoTrue : msoFalse; } catch (e5) { /* 忽略 */ } }
-  if (color != null) { try { f.Color = color; } catch (e6) { /* 忽略 */ } }
-}
-
-// —— 选标题字体：优先配置的"方正小标宋简体"，本机缺失时按候选回退 ——
+// —— 字体候选解析：按 WPS 已安装字体列表依次取第一个存在的字体 ——
+var __gwFontPickCache = {};
 var __gwTitleFontCache = null;
-function GW_PickTitleFont() {
-  if (__gwTitleFontCache) return __gwTitleFontCache;
-  var list = [GW_CONFIG.fontTitle].concat(GW_CONFIG.fontTitleFallbacks || []);
+function GW_PickFontFromList(list) {
+  if (!list || !list.length) return '';
+  var key = list.join('|');
+  if (__gwFontPickCache[key]) return __gwFontPickCache[key];
   try {
     var app = GW_GetApp();
     var names = app.FontNames;
     var installed = {};
     for (var i = 1; i <= names.Count; i++) {
-      try { installed[String(names.Item(i))] = true; } catch (e1) { /* 忽略单项 */ }
+      try { installed[String(names.Item(i)).toLowerCase()] = true; } catch (e1) { /* 忽略单项 */ }
     }
     for (var k = 0; k < list.length; k++) {
-      if (installed[list[k]]) { __gwTitleFontCache = list[k]; return list[k]; }
+      if (installed[String(list[k]).toLowerCase()]) {
+        // 英文名别名统一映射回规范中文名，保证文档字体属性显示"仿宋"
+        var hit = (String(list[k]).toLowerCase() === 'fangsong') ? '仿宋' : list[k];
+        __gwFontPickCache[key] = hit;
+        return hit;
+      }
     }
   } catch (e2) { /* 无法枚举字体则用首选 */ }
-  __gwTitleFontCache = GW_CONFIG.fontTitle;
+  __gwFontPickCache[key] = list[0];
+  return list[0];
+}
+
+// —— 选标题字体：优先配置的"方正小标宋简体"，本机缺失时按候选回退 ——
+function GW_PickTitleFont() {
+  __gwTitleFontCache = GW_PickFontFromList(
+    [GW_CONFIG.fontTitle].concat(GW_CONFIG.fontTitleFallbacks || [])
+  );
   return __gwTitleFontCache;
+}
+
+// —— 选正文仿宋字体：方正仿宋_GB2312 → 仿宋（含英文名 FangSong）→ 仿宋_GB2312 ——
+// 旧参数集里固化的"仿宋_GB2312"同样走这条链，无需用户手动改参数。
+function GW_PickBodyFont(preferred) {
+  var first = preferred || GW_CONFIG.fontBody || '方正仿宋_GB2312';
+  var list;
+  if (first === '方正仿宋_GB2312' || first === '仿宋_GB2312' || first === '仿宋' ||
+      first === 'FangSong' || first === GW_CONFIG.fontH3 || first === GW_CONFIG.fontBody) {
+    list = ['方正仿宋_GB2312', '仿宋', 'FangSong', '仿宋_GB2312'];
+  } else {
+    list = [first].concat(GW_CONFIG.fontBodyFallbacks || []);
+  }
+  return GW_PickFontFromList(list);
+}
+
+// —— 统一字体解析：仿宋类与标题类走候选链，其他字体原样返回 ——
+function GW_ResolveFont(name) {
+  if (!name) return name;
+  if (name === GW_CONFIG.fontTitle) return GW_PickTitleFont();
+  if (name === '方正仿宋_GB2312' || name === '仿宋_GB2312' || name === '仿宋' ||
+      name === 'FangSong' || name === GW_CONFIG.fontBody || name === GW_CONFIG.fontH3) {
+    return GW_PickBodyFont(name);
+  }
+  return name;
+}
+
+// —— 给一个 Range 套用字体（逐项容错：单个属性失败不中断后续字号/对齐设置）——
+function GW_SetFont(range, nameFarEast, size, bold, color) {
+  var f = range.Font;
+  try { f.NameFarEast = GW_ResolveFont(nameFarEast); } catch (e1) { /* 字体名不可用，不中断 */ }
+  try { f.Name = GW_CONFIG.fontAscii; } catch (e2) { /* 忽略 */ }
+  try { f.NameAscii = GW_CONFIG.fontAscii; } catch (e3) { /* 忽略 */ }
+  try { f.Size = size; } catch (e4) { /* 忽略 */ }
+  if (bold != null) { try { f.Bold = bold ? msoTrue : msoFalse; } catch (e5) { /* 忽略 */ } }
+  if (color != null) { try { f.Color = color; } catch (e6) { /* 忽略 */ } }
 }
 
 // —— 右缩进（按三号字宽折算磅值：2字=32磅、4字=64磅）——
@@ -828,8 +874,9 @@ function GW_Check() {
       if (!t || t.length <= GW_RULES.bodyMinLen) continue;
       if (role !== ROLE.BODY) continue;          // 标题/落款等不按正文查
       var f = para.Range.Font;
-      if (f.NameFarEast !== c.fontBody) {
-        issues.push('【字体】第 ' + i + ' 段正文为「' + f.NameFarEast + '」，应为「' + c.fontBody + '」');
+      var expectBodyFont = GW_PickBodyFont(c.fontBody);
+      if (f.NameFarEast !== expectBodyFont) {
+        issues.push('【字体】第 ' + i + ' 段正文为「' + f.NameFarEast + '」，应为「' + expectBodyFont + '」');
       }
       if (Math.abs(f.Size - c.sizeBody) > 0.5) {
         issues.push('【字号】第 ' + i + ' 段正文为 ' + f.Size + ' 磅，应为 ' + c.sizeBody + ' 磅（三号）');
@@ -924,7 +971,7 @@ function GW_ShowReport(issues, title) {
     var report = app.Documents.Add();
     report.Content.Text = text;
     var f = report.Content.Font;
-    f.NameFarEast = '仿宋_GB2312';
+    f.NameFarEast = GW_PickBodyFont();
     f.Size = 12;
   } catch (e) {
     alert((title || '报告') + '\n\n' + text);

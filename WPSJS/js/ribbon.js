@@ -58,8 +58,8 @@ function OnAction(control) {
       case 'btnNewDoc':        GW_OpenAddonDialog('newdoc.html', '新建公文 - 选择文种', 640, 420); break;
       case 'btnRedhead':       GW_ApplyRedhead(); break;
       case 'btnRedSettings':
-        // 版本提示：让用户确认加载的是新版 ribbon.js（v21-落款右端对齐）。主加载项里的 alert 可正常显示。
-        try { alert('【公文排版助手 v21】\n修正落款对齐：原来署名右空二字、日期右空四字，两行右端不齐（日期缩进更多）。v21 把日期右空字数改为与署名一致（二字），署名与日期两行右端齐平，已导出 PDF 做视觉验证（右端差从 47px 缩到 2px）。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
+        // 版本提示：让用户确认加载的是新版 ribbon.js（v22-正文字体优先级）。主加载项里的 alert 可正常显示。
+        try { alert('【公文排版助手 v22】\n正文字体升级：由「仿宋_GB2312」改为优先「方正仿宋_GB2312」，本机未安装该字体时自动回退「仿宋」（含英文别名 FangSong），覆盖正文、三级标题、发文字号、版记及套红空行；旧参数集里固化的「仿宋_GB2312」自动迁移，无需手动改设置。若没看到此提示请彻底退出 WPS 重开。'); } catch (av) {}
         GW_OpenAddonDialog('redhead.html', '红头模板设置 - 一键套红', 940, 700); break;
       case 'btnRestoreColor':
         GW_RestoreColor();
@@ -141,9 +141,9 @@ function GW_SR_Default() {
   return { name:'下行文', type:'参考模板', organ:'某某市人民政府', organHead:'某某市人民政府', organ2:'', organ2Size:48, docNo:'某府发〔2026〕8号', copyNo:'', secrecy:'无', urgent:'无',
     organFont:'方正小标宋简体', organSize:48, organBold:false, organColor:'red', organScale:100, organSpacing:0,
     organBefore:70, organAfter:22, organLine:48,
-    docNoFont:'仿宋_GB2312', docNoSize:16, docNoBefore:42, docNoAfter:8, docNoLine:28,
+    docNoFont:'方正仿宋_GB2312', docNoSize:16, docNoBefore:42, docNoAfter:8, docNoLine:28,
     redLine:true, redLineWeight:3, redLineColor:'red', redLineWidthPct:100, blankBeforeTitle:2,
-    imprintOn:true, imprintFont:'仿宋_GB2312', imprintSize:14,
+    imprintOn:true, imprintFont:'方正仿宋_GB2312', imprintSize:14,
     cc:'抄送：张三的单位，李四的单位，王二的单位。', issueOrgan:'某某市人民政府办公室',
     issueDate:'2026年12月5日印发', romanDigits:false };
 }
@@ -274,7 +274,7 @@ function GW_SR_FormatHead(para, item) {
 // 发文字号段：仿宋16磅黑色。红线边框不在这里设——必须等全部段落插完后按最终索引设（否则 WPS 会把边框扩散到相邻段落）
 function GW_SR_FormatDocNoPara(para, item) {
   var r = para.Range, pf = para.Format;
-  try { r.Font.NameFarEast = '仿宋_GB2312'; } catch (e) {}
+  try { r.Font.NameFarEast = GW_PickBodyFont(); } catch (e) {}
   try { r.Font.Size = item.sz || 16; } catch (e) {}
   try { r.Font.Color = 0; } catch (e) {}
   try { pf.Alignment = (item.align === 'right') ? 2 : 1; } catch (e) {}
@@ -284,11 +284,11 @@ function GW_SR_FormatDocNoPara(para, item) {
 // 空行段：统一 16 磅仿宋，保证与模板空行高度一致
 function GW_SR_FormatBlank(para) {
   try { para.Range.Font.Size = 16; } catch (e) {}
-  try { para.Range.Font.NameFarEast = '仿宋_GB2312'; } catch (e) {}
+  try { para.Range.Font.NameFarEast = GW_PickBodyFont(); } catch (e) {}
 }
 function GW_SR_Imprint(para, t) {
   var r = para.Range, pf = para.Format;
-  try { r.Font.NameFarEast = t.imprintFont || '仿宋_GB2312'; } catch (e) {}
+  try { r.Font.NameFarEast = GW_PickBodyFont(t.imprintFont); } catch (e) {}
   try { r.Font.Size = t.imprintSize || 14; } catch (e) {}
   try { pf.LineSpacingRule = 4; pf.LineSpacing = 28; } catch (e) {}
 }

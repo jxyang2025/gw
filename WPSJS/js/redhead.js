@@ -64,7 +64,7 @@ function GW_RhFormatOrgan(para, t) {
 // —— 发文字号 ——
 function GW_RhFormatDocNo(para, t) {
   var r = para.Range, pf = para.Format;
-  try { r.Font.NameFarEast = t.docNoFont || '仿宋_GB2312'; } catch (e) {}
+  try { r.Font.NameFarEast = GW_PickBodyFont(t.docNoFont); } catch (e) {}
   try { r.Font.Size = t.docNoSize || 16; } catch (e) {}
   try { pf.Alignment = wdAlignParagraphCenter; } catch (e) {}
   try { pf.SpaceBefore = t.docNoBefore || 42; } catch (e) {}
@@ -75,7 +75,7 @@ function GW_RhFormatDocNo(para, t) {
 // —— 版记段 ——
 function GW_RhFormatImprint(para, t) {
   var r = para.Range, pf = para.Format;
-  try { r.Font.NameFarEast = t.imprintFont || '仿宋_GB2312'; } catch (e) {}
+  try { r.Font.NameFarEast = GW_PickBodyFont(t.imprintFont); } catch (e) {}
   try { r.Font.Size = t.imprintSize || 14; } catch (e) {}
   try { pf.LineSpacingRule = wdLineSpaceExactly; pf.LineSpacing = 28; } catch (e) {}
 }

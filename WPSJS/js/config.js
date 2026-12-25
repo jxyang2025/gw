@@ -47,8 +47,10 @@ var GW_CONFIG = {
   fontTitleFallbacks: ['方正小标宋_GBK', '方正小标宋简体_GBK', '方正大标宋简体'],
   fontH1:    '黑体',
   fontH2:    '楷体_GB2312',
-  fontH3:    '仿宋_GB2312',
-  fontBody:  '仿宋_GB2312',
+  // 正文及三级标题仿宋字体链：优先方正仿宋_GB2312，本机未安装时自动回退「仿宋」
+  fontH3:    '方正仿宋_GB2312',
+  fontBody:  '方正仿宋_GB2312',
+  fontBodyFallbacks: ['仿宋', 'FangSong', '仿宋_GB2312'],
   fontAddressee: '楷体_GB2312',   // 主送机关（抬头）：顶格楷体_GB2312 三号
   fontAscii: 'Times New Roman',
 
@@ -190,7 +192,7 @@ function GW_DefaultRedhead() {
     organAfter: 22,                 // 段后磅
     organLine: 48,                  // 行距磅
     // 发文字号参数
-    docNoFont: '仿宋_GB2312',
+    docNoFont: '方正仿宋_GB2312',
     docNoSize: 16,
     docNoBefore: 42,
     docNoAfter: 8,
@@ -203,7 +205,7 @@ function GW_DefaultRedhead() {
     blankBeforeTitle: 2,            // 红线到标题空行数
     // 版记
     imprintOn: true,
-    imprintFont: '仿宋_GB2312',
+    imprintFont: '方正仿宋_GB2312',
     imprintSize: 14,                // 四号
     cc: '抄送：张三的单位，李四的单位，王二的单位。',
     issueOrgan: '某某市人民政府办公室',
